@@ -92,8 +92,9 @@ export default function App() {
 
   // The window itself is transparent in this mode, so the page background must
   // be too, or the "transparent" window would still show a beige rectangle.
+  // The editor disguises also paint the window background dark.
   useLayoutEffect(() => {
-    if (activeStyle === 'transparent' || activeStyle === 'code') {
+    if (activeStyle === 'transparent' || activeStyle === 'code' || activeStyle === 'markdown') {
       document.body.dataset.slacking = activeStyle
     } else {
       delete document.body.dataset.slacking

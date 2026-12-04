@@ -125,7 +125,7 @@ export type ThemeMode = 'day' | 'night' | 'system'
 export type ReadingMode = 'scroll' | 'paged'
 export type BossKeyAction = 'hide' | 'minimize'
 /** How the reader disguises itself; 'none' turns the disguise off. */
-export type DisguiseStyle = 'none' | 'notepad' | 'transparent' | 'code'
+export type DisguiseStyle = 'none' | 'notepad' | 'transparent' | 'code' | 'markdown'
 
 export interface SlackingSettings {
   disguise: DisguiseStyle

@@ -27,6 +27,7 @@ import {
   codeLayout
 } from '../reader/codeLayout'
 import { wheelLineStep } from '../reader/codeWheel'
+import { MARKDOWN_FILE, highlightMarkdown } from '../reader/markdownDoc'
 import {
   pageCountFor,
   pageIndexForOffset,
@@ -129,7 +130,8 @@ function measurePaged(scroller: HTMLElement): PagedMetrics | null {
 const DISGUISE_TITLES: Record<Exclude<DisguiseStyle, 'none'>, string> = {
   notepad: '工作文档.txt - 记事本',
   transparent: '工作文档.txt - 记事本',
-  code: 'codenovel.js - Visual Studio Code'
+  code: 'codenovel.js - Visual Studio Code',
+  markdown: 'CLAUDE.md - Visual Studio Code'
 }
 
 const NOTEPAD_MENUS = ['文件', '编辑', '格式', '查看', '帮助'] as const
@@ -366,21 +368,27 @@ const CODE_FILE: string[] = (() => {
   return lines
 })()
 
-interface CodeRowsProps {
+interface EditorRowsProps {
   lines: string[]
   start: number
+  highlight: (line: string) => { text: string; kind?: string }[]
+  rowClassName?: string
 }
 
-function CodeRows({ lines, start }: CodeRowsProps) {
+/** Fixed whole lines of the fake file above or below the reading band. */
+function EditorRows({ lines, start, highlight, rowClassName }: EditorRowsProps) {
   return (
     <div className="vscode-code" aria-hidden="true">
       {lines.map((line, index) => (
-        <div className="vscode-code-row" key={index}>
+        <div
+          className={`vscode-code-row${rowClassName ? ` ${rowClassName}` : ''}`}
+          key={index}
+        >
           <span className="vscode-line-number">{start + index}</span>
           <span className="vscode-code-text">
             {line.length === 0
               ? ' '
-              : highlightCode(line).map((token, tokenIndex) => (
+              : highlight(line).map((token, tokenIndex) => (
                   <span
                     key={tokenIndex}
                     className={token.kind ? `tok-${token.kind}` : undefined}
@@ -392,6 +400,15 @@ function CodeRows({ lines, start }: CodeRowsProps) {
         </div>
       ))}
     </div>
+  )
+}
+
+/** The blue markdown file icon VS Code shows beside CLAUDE.md. */
+function MarkdownFileIcon() {
+  return (
+    <svg className="md-file-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path d="M2 2h4.6L8 4.7 9.4 2H14v5.2L8 14 2 7.2Z" fill="#519aba" />
+    </svg>
   )
 }
 
@@ -536,8 +553,9 @@ export default function Reader({
   const [disguiseHint, setDisguiseHint] = useState('')
   const style = settings.slacking.disguise
   const disguised = style !== 'none'
-  // The code disguise is an editor and keeps its line scrolling.
-  const paged = settings.readingMode === 'paged' && style !== 'code'
+  // Both editor disguises (code comments and CLAUDE.md) keep line scrolling.
+  const editorMode = style === 'code' || style === 'markdown'
+  const paged = settings.readingMode === 'paged' && !editorMode
   const [pageIndex, setPageIndex] = useState(0)
   const [pageCount, setPageCount] = useState(1)
   const pagedMetricsRef = useRef<PagedMetrics | null>(null)
@@ -659,10 +677,10 @@ export default function Reader({
     return () => window.clearTimeout(timer)
   }, [disguised, style])
 
-  // The editor height decides how many whole code lines surround the comment
+  // The editor height decides how many whole code lines surround the reading
   // band; the band itself stays at the line count the user chose.
   useEffect(() => {
-    if (style !== 'code') return
+    if (!editorMode) return
     const editor = editorRef.current
     if (!editor) return
     const measure = (): void => setEditorHeight(editor.getBoundingClientRect().height)
@@ -863,45 +881,56 @@ export default function Reader({
     [book, paragraphs]
   )
 
-  const scrollToPosition = useCallback((chapterIndex: number, paragraphIndex: number): void => {
-    const attempt = (tries: number): void => {
-      const scroller = scrollRef.current
-      if (!scroller) return
-      const section = scroller.querySelector<HTMLElement>(
-        `[data-chapter-section="${chapterIndex}"]`
-      )
-      if (!section) {
-        // The rendered window re-centres on the target first; retry until its
-        // section is in the DOM.
-        if (tries < 8) window.requestAnimationFrame(() => attempt(tries + 1))
-        return
-      }
-      // Aim at the section first, then align the paragraph once the chapter
-      // has been rendered around the new scroll position (a chapter skipped
-      // by `content-visibility` only reports its placeholder box).
-      const scrollerRect = scroller.getBoundingClientRect()
-      const offset = section.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop
-      scroller.scrollTop = Math.max(0, offset)
-      const applied = scroller.scrollTop
-      window.requestAnimationFrame(() => {
+  // An editor disguise has no scroll-margin and its band is only a few 19px
+  // rows tall, so a target is aligned with the band's top line. Aligning a
+  // paragraph under the old 64px margin would leave it outside the band and
+  // make the position probe read — and then save — earlier text.
+  const scrollToPosition = useCallback(
+    (chapterIndex: number, paragraphIndex: number): void => {
+      const attempt = (tries: number): void => {
+        const scroller = scrollRef.current
+        if (!scroller) return
+        const section = scroller.querySelector<HTMLElement>(
+          `[data-chapter-section="${chapterIndex}"]`
+        )
+        if (!section) {
+          // The rendered window re-centres on the target first; retry until its
+          // section is in the DOM.
+          if (tries < 8) window.requestAnimationFrame(() => attempt(tries + 1))
+          return
+        }
+        // Aim at the section first, then align the paragraph once the chapter
+        // has been rendered around the new scroll position (a chapter skipped
+        // by `content-visibility` only reports its placeholder box).
+        const scrollerRect = scroller.getBoundingClientRect()
+        const offset = section.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop
+        scroller.scrollTop = Math.max(0, offset)
+        const applied = scroller.scrollTop
         window.requestAnimationFrame(() => {
-          if (Math.abs(scroller.scrollTop - applied) > 1) return
-          const paragraph = scroller.querySelector<HTMLElement>(
-            `[data-chapter-index="${chapterIndex}"][data-paragraph-index="${paragraphIndex}"]`
-          )
-          const target = paragraph ?? section
-          // Matches the scroll-margin-top on paragraphs and chapter titles.
-          const margin = paragraph ? 64 : 0
-          const drift =
-            target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin
-          if (Math.abs(drift) > 1) {
-            scroller.scrollTop = Math.max(0, scroller.scrollTop + drift)
-          }
+          window.requestAnimationFrame(() => {
+            if (Math.abs(scroller.scrollTop - applied) > 1) return
+            const paragraph = scroller.querySelector<HTMLElement>(
+              `[data-chapter-index="${chapterIndex}"][data-paragraph-index="${paragraphIndex}"]`
+            )
+            // In an editor disguise a chapter's first paragraph aligns on the
+            // title instead, so a chapter jump still shows the heading; the
+            // title's top line measures back as paragraph 0.
+            const target = editorMode && paragraphIndex === 0 ? section : (paragraph ?? section)
+            // Matches the scroll-margin-top on paragraphs and chapter titles
+            // in the normal layout; the editor disguises have none.
+            const margin = paragraph && !editorMode ? 64 : 0
+            const drift =
+              target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - margin
+            if (Math.abs(drift) > 1) {
+              scroller.scrollTop = Math.max(0, scroller.scrollTop + drift)
+            }
+          })
         })
-      })
-    }
-    attempt(0)
-  }, [])
+      }
+      attempt(0)
+    },
+    [editorMode]
+  )
 
   /**
    * Shows the page that contains a paragraph. Columns reflow on every size or
@@ -968,7 +997,12 @@ export default function Reader({
       if (!scroller) return null
       const rect = scroller.getBoundingClientRect()
       const x = rect.left + rect.width / 2
-      const y = rect.top + (probeY ?? Math.min(88, rect.height / 2))
+      // An editor band's first line is the reading line; the normal layout is
+      // probed below its 64px paragraph margin.
+      const defaultProbe = editorMode
+        ? Math.min(CODE_ROW_HEIGHT / 2, rect.height / 2)
+        : Math.min(88, rect.height / 2)
+      const y = rect.top + (probeY ?? defaultProbe)
 
       for (const element of document.elementsFromPoint(x, y)) {
         const paragraph = element.closest<HTMLElement>('[data-paragraph-index]')
@@ -987,7 +1021,7 @@ export default function Reader({
       const tops = sections.map((section) => section.getBoundingClientRect().top)
       return positionInSection(sections[nearestIndexByTop(tops, y)], x, y)
     },
-    []
+    [editorMode]
   )
 
   /** Reads the page the user just landed on and records it as the anchor. */
@@ -1298,9 +1332,10 @@ export default function Reader({
 
   useEffect(() => {
     const scroller = scrollRef.current
-    // In code mode the wheel belongs to the whole fake editor, not just the
-    // comment column, so scrolling over the code still moves the novel.
-    const target = style === 'code' ? editorRef.current : scroller
+    // In an editor disguise the wheel belongs to the whole fake editor, not
+    // just the reading band, so scrolling over the fixed lines still moves
+    // the novel.
+    const target = editorMode ? editorRef.current : scroller
     if (!scroller || !target) return
 
     if (paged) {
@@ -1325,7 +1360,7 @@ export default function Reader({
       return () => target.removeEventListener('wheel', handleWheel)
     }
 
-    if (style === 'code') {
+    if (editorMode) {
       // One wheel notch moves exactly one line; small trackpad deltas
       // accumulate. Always take the event so the browser never jumps a screen.
       let travel = 0
@@ -1497,14 +1532,14 @@ export default function Reader({
       userScrollRef.current = true
       const scroller = scrollRef.current
       if (!scroller) return
-      if (style === 'code') {
-        // One screen is exactly the comment band, never a partial line.
+      if (editorMode) {
+        // One screen is exactly the reading band, never a partial line.
         scroller.scrollTop += direction * layout.lines * CODE_ROW_HEIGHT
         return
       }
       scroller.scrollBy({ top: direction * scroller.clientHeight * 0.9, behavior: 'smooth' })
     },
-    [layout.lines, style]
+    [editorMode, layout.lines]
   )
 
   const changeFontSize = useCallback(
@@ -1590,13 +1625,13 @@ export default function Reader({
         case 'ArrowLeft':
           event.preventDefault()
           if (paged) turnPageRef.current(-1)
-          else if (style === 'code') scrollByScreen(-1)
+          else if (editorMode) scrollByScreen(-1)
           else jumpToChapter(current.chapterIndex - 1)
           break
         case 'ArrowRight':
           event.preventDefault()
           if (paged) turnPageRef.current(1)
-          else if (style === 'code') scrollByScreen(1)
+          else if (editorMode) scrollByScreen(1)
           else jumpToChapter(current.chapterIndex + 1)
           break
         case 'ArrowUp':
@@ -1670,6 +1705,11 @@ export default function Reader({
   if (!book) {
     return <p className="loading">正在打开…</p>
   }
+
+  // The fixed lines around the reading band come from the fake file.
+  const fakeLines = style === 'markdown' ? MARKDOWN_FILE : CODE_FILE
+  const rowHighlight = style === 'markdown' ? highlightMarkdown : highlightCode
+  const rowClass = style === 'markdown' ? 'md-row' : undefined
 
   // 网络书没有真实字数：按每章约 3000 字估算剩余时间。
   const remainingMinutes =
@@ -1760,7 +1800,7 @@ export default function Reader({
 
       {style === 'transparent' && <div className="transparent-drag-strip" />}
 
-      {(style === 'transparent' || style === 'code') && <WindowResizeHandles onResizeSession={setResizing} />}
+      {(style === 'transparent' || editorMode) && <WindowResizeHandles onResizeSession={setResizing} />}
 
       {book.warnings.length > 0 && !warningHidden && !disguised && (
         <div className="reader-warning" role="status">
@@ -1771,57 +1811,97 @@ export default function Reader({
         </div>
       )}
 
-      {style === 'code' ? (
-        <div className="vscode-editor" ref={editorRef}>
-          <CodeRows lines={CODE_FILE.slice(0, layout.topRows)} start={1} />
+      {editorMode ? (
+        <>
+          {style === 'markdown' && (
+            <>
+              {/* VS Code chrome: the active tab is the window's drag region. */}
+              <div className="md-tabbar">
+                <div className="md-tab">
+                  <MarkdownFileIcon />
+                  <span className="md-tab-title">CLAUDE.md</span>
+                  <span className="md-tab-close" aria-hidden="true">
+                    ×
+                  </span>
+                </div>
+              </div>
+              <div className="md-breadcrumb" aria-hidden="true">
+                <MarkdownFileIcon />
+                <span>CLAUDE.md</span>
+                <span className="md-breadcrumb-sep">›</span>
+                <span className="md-breadcrumb-symbol">#</span>
+                <span>云台项目工作区 (CloudDeck)</span>
+                <span className="md-breadcrumb-sep">›</span>
+                <span className="md-breadcrumb-symbol">##</span>
+                <span>目录地图</span>
+              </div>
+            </>
+          )}
           <div
-            className="vscode-comment-band"
-            style={{ height: layout.lines * CODE_ROW_HEIGHT }}
+            className={`vscode-editor${style === 'markdown' ? ' md-editor' : ''}`}
+            ref={editorRef}
           >
-            <div className="vscode-comment-gutter" aria-hidden="true">
-              {Array.from(
-                { length: layout.lines },
-                (_, index) => layout.topRows + index + 1
-              ).map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </div>
-            <main
-              className="reader-scroll vscode-comment-scroll"
-              ref={scrollRef}
-              onScroll={handleCommentScroll}
-            >
-              <ReaderBody chapters={visibleChapters} resizing={resizing} onRetryChapter={retry} />
-            </main>
-            <div
-              className="code-band-handle top"
-              role="separator"
-              aria-orientation="horizontal"
-              aria-label="调整正文行数"
-              onPointerDown={(event) => startLineResize('top', event)}
-              onPointerMove={moveLineResize}
-              onPointerUp={endLineResize}
-              onPointerCancel={endLineResize}
+            <EditorRows
+              lines={fakeLines.slice(0, layout.topRows)}
+              start={1}
+              highlight={rowHighlight}
+              rowClassName={rowClass}
             />
             <div
-              className="code-band-handle bottom"
-              role="separator"
-              aria-orientation="horizontal"
-              aria-label="调整正文行数"
-              onPointerDown={(event) => startLineResize('bottom', event)}
-              onPointerMove={moveLineResize}
-              onPointerUp={endLineResize}
-              onPointerCancel={endLineResize}
+              className="vscode-comment-band"
+              style={{ height: layout.lines * CODE_ROW_HEIGHT }}
+            >
+              <div className="vscode-comment-gutter" aria-hidden="true">
+                {Array.from(
+                  { length: layout.lines },
+                  (_, index) => layout.topRows + index + 1
+                ).map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </div>
+              <main
+                className="reader-scroll vscode-comment-scroll"
+                ref={scrollRef}
+                onScroll={handleCommentScroll}
+              >
+                <ReaderBody
+                  chapters={visibleChapters}
+                  resizing={resizing}
+                  onRetryChapter={retry}
+                />
+              </main>
+              <div
+                className="code-band-handle top"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="调整正文行数"
+                onPointerDown={(event) => startLineResize('top', event)}
+                onPointerMove={moveLineResize}
+                onPointerUp={endLineResize}
+                onPointerCancel={endLineResize}
+              />
+              <div
+                className="code-band-handle bottom"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="调整正文行数"
+                onPointerDown={(event) => startLineResize('bottom', event)}
+                onPointerMove={moveLineResize}
+                onPointerUp={endLineResize}
+                onPointerCancel={endLineResize}
+              />
+            </div>
+            <EditorRows
+              lines={fakeLines.slice(
+                layout.topRows + layout.lines,
+                layout.topRows + layout.lines + layout.bottomRows
+              )}
+              start={layout.topRows + layout.lines + 1}
+              highlight={rowHighlight}
+              rowClassName={rowClass}
             />
           </div>
-          <CodeRows
-            lines={CODE_FILE.slice(
-              layout.topRows + layout.lines,
-              layout.topRows + layout.lines + layout.bottomRows
-            )}
-            start={layout.topRows + layout.lines + 1}
-          />
-        </div>
+        </>
       ) : (
         <main
           className={`reader-scroll${style === 'transparent' ? ' transparent-scroll' : ''}${paged ? ' paged' : ''}`}

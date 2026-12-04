@@ -77,12 +77,20 @@ describe('normalizeSettings', () => {
     expect(merged.slacking.bossKey).toBe('Ctrl+Shift+H')
   })
 
-  it('only gives transparent and code styles their own window while a book is open', () => {
+  it('only gives transparent and editor styles their own window while a book is open', () => {
     expect(disguiseWindowKind('transparent', true)).toBe('transparent')
     expect(disguiseWindowKind('code', true)).toBe('code')
+    // CLAUDE.md reuses the frameless dark editor window.
+    expect(disguiseWindowKind('markdown', true)).toBe('code')
     expect(disguiseWindowKind('transparent', false)).toBe('normal')
     expect(disguiseWindowKind('notepad', true)).toBe('normal')
     expect(disguiseWindowKind('none', true)).toBe('normal')
+  })
+
+  it('accepts the markdown disguise style', () => {
+    expect(normalizeSettings({ slacking: { disguise: 'markdown' } }).slacking.disguise).toBe(
+      'markdown'
+    )
   })
 
   it('keeps a null max width and merges nested patches', () => {

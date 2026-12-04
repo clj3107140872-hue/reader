@@ -62,7 +62,7 @@ export const BOSS_KEY_ACTIONS: { id: BossKeyAction; label: string }[] = [
   { id: 'minimize', label: '最小化窗口' }
 ]
 
-const DISGUISE_STYLES: DisguiseStyle[] = ['none', 'notepad', 'transparent', 'code']
+const DISGUISE_STYLES: DisguiseStyle[] = ['none', 'notepad', 'transparent', 'code', 'markdown']
 
 export const DISGUISE_OPTIONS: { id: DisguiseStyle; label: string; hint: string }[] = [
   { id: 'none', label: '关闭', hint: '正常阅读界面。' },
@@ -72,7 +72,12 @@ export const DISGUISE_OPTIONS: { id: DisguiseStyle; label: string; hint: string 
     label: '透明悬浮',
     hint: '隐藏边框与背景，文字颜色随身后的画面自动切换；按 Esc 退出。'
   },
-  { id: 'code', label: '代码注释', hint: '伪装成编辑器：代码固定不动，正文以注释形式滚动；按 Esc 退出。' }
+  { id: 'code', label: '代码注释', hint: '伪装成编辑器：代码固定不动，正文以注释形式滚动；按 Esc 退出。' },
+  {
+    id: 'markdown',
+    label: 'CLAUDE.md',
+    hint: '伪装成 VS Code 里的 CLAUDE.md 文档：正文在中间的行里滚动；按 Esc 退出。'
+  }
 ]
 
 /** Accepts the current style strings and migrates the old boolean setting. */
@@ -92,7 +97,9 @@ export type DisguiseWindowKind = 'normal' | 'transparent' | 'code'
  */
 export function disguiseWindowKind(style: DisguiseStyle, hasBook: boolean): DisguiseWindowKind {
   if (!hasBook) return 'normal'
-  if (style === 'transparent' || style === 'code') return style
+  if (style === 'transparent') return style
+  // Both editor disguises share the same frameless, dark window.
+  if (style === 'code' || style === 'markdown') return 'code'
   return 'normal'
 }
 

@@ -7,7 +7,8 @@ body {
 }
 /* A transparent Electron window only looks transparent when the page is too. */
 body[data-slacking='transparent'] { background: transparent; }
-body[data-slacking='code'] { background: #121314; }
+body[data-slacking='code'],
+body[data-slacking='markdown'] { background: #121314; }
 .app { padding: 24px 32px; }
 .toolbar {
   display: flex;
@@ -808,8 +809,10 @@ body[data-slacking='code'] { background: #121314; }
 .window-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
 .window-resize-se { bottom: 0; right: 0; cursor: nwse-resize; }
 
-/* 代码注释：matches VS Code's 2026 Dark theme (editor #121314, 14px Consolas, 19px rows). */
-.reader[data-slacking='code'] {
+/* 代码注释 / CLAUDE.md：match VS Code's 2026 Dark theme (editor #121314,
+   14px Consolas, 19px rows). */
+.reader[data-slacking='code'],
+.reader[data-slacking='markdown'] {
   --reader-bg: #121314;
   --reader-text: #bbbebf;
   --reader-muted: #858889;
@@ -942,6 +945,103 @@ body[data-slacking='code'] { background: #121314; }
   scroll-margin-top: 0;
 }
 .reader[data-slacking='code'] .reader-paragraph.search-flash {
+  background: #264f78;
+}
+
+/* CLAUDE.md 伪装：VS Code 里的一个 Markdown 文档，正文藏在中间的行里。
+   Colours were measured from the editor screenshot: tab #2c2d2e, breadcrumb
+   #8c8c8c, headings/inline code #79c0ff, bold #c9d1d9, list markers #ffa657. */
+.md-tabbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  height: 29px;
+  padding: 4px 0 0 3px;
+  background: #121314;
+  border-top: 1px solid #2a2b2c;
+  /* The frameless window has no title bar; the tab strip drags it. */
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.md-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 8px 0 9px;
+  background: #2c2d2e;
+  border-radius: 5px 5px 0 0;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 12px;
+  color: #cdcdce;
+}
+.md-tab-title { color: #ededed; }
+.md-tab-close { color: #8f8f90; font-size: 14px; line-height: 1; }
+.md-file-icon { flex: 0 0 auto; display: block; }
+.md-breadcrumb {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding-left: 11px;
+  background: #121314;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-size: 12px;
+  color: #8c8c8c;
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+}
+.md-breadcrumb-sep { color: #6e6e6e; }
+/* A hair of blank space between the breadcrumb and the first line, as in the
+   screenshot. Margins are not part of the measured editor height. */
+.md-editor { margin-top: 3px; }
+/* Raw markdown source: plain lines #bbbebf, bold brighter, headings and
+   inline code blue, list dashes orange. */
+.md-row { color: #bbbebf; }
+.md-row .tok-heading { color: #79c0ff; }
+.md-row .tok-strong { color: #c9d1d9; font-weight: 600; }
+.md-row .tok-code { color: #79c0ff; }
+.md-row .tok-bullet { color: #ffa657; }
+.reader[data-slacking='markdown'] .reader-page {
+  max-width: none;
+  margin: 0;
+  padding: 0 8px 0 0;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 14px;
+  line-height: 19px;
+  color: #bbbebf;
+}
+/* Every line must occupy its real 19px box so the band keeps the editor's
+   line grid; markdown source has no paragraph spacing. */
+.reader[data-slacking='markdown'] .reader-paragraph {
+  margin: 0;
+  padding: 0;
+  text-indent: 0;
+  white-space: pre-wrap;
+}
+.reader[data-slacking='markdown'] .chapter-title {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 19px;
+  white-space: pre-wrap;
+  color: #79c0ff;
+}
+.reader[data-slacking='markdown'] .chapter-title::before {
+  content: '## ';
+}
+.reader[data-slacking='markdown'] .reader-chapter.volume .chapter-title::before {
+  content: '# ';
+}
+.reader[data-slacking='markdown'] .chapter-title,
+.reader[data-slacking='markdown'] .reader-paragraph {
+  scroll-margin-top: 0;
+}
+.reader[data-slacking='markdown'] .reader-paragraph.search-flash {
   background: #264f78;
 }
 .reader-notice {
