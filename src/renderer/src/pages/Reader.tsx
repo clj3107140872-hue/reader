@@ -753,15 +753,30 @@ export default function Reader({
   // Only a small window of chapters lives in the DOM: the previous, current
   // and next one. A whole book in flow means every resize or font change
   // reflows tens of thousands of paragraphs, which freezes long books.
-  const windowRange = useMemo(
+  const baseWindow = useMemo(
     () => chapterWindow(chapterCount, current.chapterIndex),
     [chapterCount, current.chapterIndex]
+  )
+  // A next chapter shorter than the viewport can never reach the probe point
+  // at the top of the screen, so reaching the bottom of the rendered window
+  // appends the following chapter one at a time; the normal slide then takes
+  // over once there is content below to scroll through. The extra count dies
+  // with its base window, so a slide never keeps stale chapters around.
+  const baseWindowKey = `${baseWindow.start}:${baseWindow.end}`
+  const [windowExtraState, setWindowExtraState] = useState({ key: '', extra: 0 })
+  const windowExtra = windowExtraState.key === baseWindowKey ? windowExtraState.extra : 0
+  const windowRange = useMemo(
+    () => ({
+      start: baseWindow.start,
+      end: Math.min(chapterCount, baseWindow.end + windowExtra)
+    }),
+    [baseWindow, windowExtra, chapterCount]
   )
   const windowStartRef = useRef(windowRange.start)
   useLayoutEffect(() => {
     windowStartRef.current = windowRange.start
   }, [windowRange.start])
-  const pendingAnchorRef = useRef<{ index: number; top: number } | null>(null)
+  const pendingAnchorRef = useRef<{ index: number; top: number; scrollTop: number } | null>(null)
 
   // Network books keep only metadata in memory: the chapter around the
   // reading position is fetched on demand and cached by the main process.
@@ -820,7 +835,11 @@ export default function Reader({
     const scrollerRect = scroller.getBoundingClientRect()
     const top = section.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop
     const delta = top - pending.top
-    if (Math.abs(delta) > 0.5) scroller.scrollTop = Math.max(0, scroller.scrollTop + delta)
+    // Correct from the offset measured before the swap: when the window
+    // removes a tall chapter and adds a short one near the bottom of the
+    // content, the browser has already clamped scrollTop, and correcting
+    // from that clamped value would move the text twice as far back.
+    if (Math.abs(delta) > 0.5) scroller.scrollTop = Math.max(0, pending.scrollTop + delta)
   }, [windowRange.start, paged])
 
   const visibleChapters = useMemo(() => {
@@ -1190,15 +1209,35 @@ export default function Reader({
           const scrollerRect = scroller.getBoundingClientRect()
           pendingAnchorRef.current = {
             index: anchorIndex,
-            top: section.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop
+            top: section.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop,
+            // The scroll offset before the window swaps. A shorter chapter
+            // taking the place of a taller one shrinks the scrollable content
+            // and the browser clamps scrollTop; correcting from the clamped
+            // value would count that shrink twice and yank the reader back.
+            scrollTop: scroller.scrollTop
           }
+        }
+      }
+      // At the very bottom of the rendered window the probe cannot enter a
+      // short next chapter, so the window would never slide. Append chapters
+      // instead; once one exists below, normal sliding resumes.
+      const bottomScroller = scrollRef.current
+      if (bottomScroller && !pagedRef.current) {
+        const atBottom =
+          bottomScroller.scrollTop + bottomScroller.clientHeight >=
+          bottomScroller.scrollHeight - 2
+        if (atBottom && windowRange.end < book.meta.chapters.length) {
+          setWindowExtraState((state) => ({
+            key: baseWindowKey,
+            extra: (state.key === baseWindowKey ? state.extra : 0) + 1
+          }))
         }
       }
       anchorRef.current = position
       setCurrent(next)
       scheduleSave(next)
     })
-  }, [book, currentPosition, percentFor, scheduleSave])
+  }, [baseWindowKey, book, currentPosition, percentFor, scheduleSave, windowRange.end])
 
   // A half-scrolled line would give the disguise away, so any scroll (including
   // drag-selection auto-scroll) is pulled back onto the editor's line grid.
