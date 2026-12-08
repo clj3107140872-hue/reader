@@ -413,6 +413,7 @@ async function main() {
     )
     if (!cardText.includes('网络 · 假书源')) throw new Error(`书架没有网络徽标：${cardText}`)
     console.log('PASS 书架网络徽标')
+    await capture(page, 'library.png')
 
     // 在真实阅读器里打开网络书：首章正文是懒加载的，必须等真实 DOM
     // 状态（正文出现、占位消失、滚动位置稳定）再继续。
@@ -431,6 +432,7 @@ async function main() {
       '阅读器没有完成第一章懒加载'
     )
     console.log('PASS 阅读器懒加载第一章')
+    await capture(page, 'reader.png')
     await page.evaluate(
       "[...document.querySelectorAll('.reader-toolbar button')].find((button) => button.textContent === '← 书架').click()"
     )
@@ -452,6 +454,7 @@ async function main() {
     )
     if (!sourceText.includes('假书源')) throw new Error('书源页没有导入的书源')
     console.log('PASS 书源页')
+    await capture(page, 'sources.png')
 
     await page.evaluate("document.querySelector('.toolbar button').click()")
     await waitFor(page, "!!document.querySelector('.card')", '返回书架失败')
@@ -518,6 +521,15 @@ async function main() {
       throw new Error(`智能书源搜索结果不对：${smartResults}`)
     }
     console.log('PASS 智能书源搜索')
+    const historyTerms = await waitFor(
+      page,
+      "[...document.querySelectorAll('.search-history-term')].map((node) => node.textContent).join('|')",
+      '搜索历史没有记录刚搜过的书名'
+    )
+    if (!historyTerms.includes('智能测试书')) {
+      throw new Error(`搜索历史内容不对：${historyTerms}`)
+    }
+    console.log('PASS 搜索历史')
     await capture(page, 'network-search.png')
 
     await page.evaluate("document.querySelector('.toolbar button').click()")
@@ -534,6 +546,36 @@ async function main() {
     await page.evaluate("document.querySelector('.modal .drawer-close').click()")
     await page.evaluate("document.querySelector('.toolbar button').click()")
     await waitFor(page, "!!document.querySelector('.card')", '从书源页返回书架失败')
+
+    // 夜间主题与搜索历史持久化：重载后 localStorage 里的历史应仍在。
+    await page.evaluate("window.api.updateSettings({ themeMode: 'night' })")
+    await reload(page)
+    await waitFor(
+      page,
+      "document.documentElement.dataset.appTheme === 'night'",
+      '切换到夜间主题失败'
+    )
+    await waitFor(page, "!!document.querySelector('.card')", '夜间书架没有卡片')
+    await capture(page, 'library-night.png')
+    await page.evaluate("document.querySelector('.card-open').click()")
+    await waitFor(page, "!!document.querySelector('.reader')", '夜间阅读页没有打开')
+    await capture(page, 'reader-night.png')
+    await page.evaluate(
+      "[...document.querySelectorAll('.reader-toolbar button')].find((button) => button.textContent === '← 书架').click()"
+    )
+    await waitFor(page, "!!document.querySelector('.card')", '夜间从阅读器返回书架失败')
+    await page.evaluate(
+      "[...document.querySelectorAll('.toolbar-actions button')].find((button) => button.textContent === '网络搜索').click()"
+    )
+    await waitFor(
+      page,
+      "!!document.querySelector('.network-search-bar') && !![...document.querySelectorAll('.search-history-term')].find((node) => node.textContent === '智能测试书')",
+      '重载后搜索历史没有保留'
+    )
+    console.log('PASS 夜间主题与搜索历史持久化')
+    await capture(page, 'network-night.png')
+    await page.evaluate("document.querySelector('.toolbar button').click()")
+    await waitFor(page, "!!document.querySelector('.card')", '从网络搜索返回书架失败')
 
     await page.evaluate("window.api.updateSettings({ network: { enabled: false } })")
     await reload(page)

@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { LibraryEntry } from '../../../core/model'
+import { coverStyle } from '../covers'
 import { useBookCover } from '../hooks/useBookCover'
 import NetworkBookBadge from './NetworkBookBadge'
 
@@ -67,7 +68,7 @@ export default function BookCard({
         onClick={selectable ? onToggle : onOpen}
         aria-pressed={selectable ? selected : undefined}
       >
-        <div className="cover">
+        <div className="cover" style={coverStyle(entry.title)}>
           {cover ? <img src={cover} alt="" /> : coverInitial(entry.title)}
         </div>
         <div className="meta">

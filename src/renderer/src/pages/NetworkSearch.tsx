@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { NetworkSearchGroup, NetworkSearchItem } from '../../../core/booksource/model'
 import type { NetworkSearchDone, NetworkSearchPayload } from '../../../shared/api'
+import SearchHistory from '../components/SearchHistory'
+import { coverStyle } from '../covers'
 import { errorText } from '../errors'
+import {
+  addSearchHistory,
+  clearSearchHistory,
+  loadSearchHistory,
+  removeSearchHistory
+} from '../searchHistory'
 
 function qualityGrade(score: number): string {
   if (score >= 75) return 'good'
@@ -12,22 +20,6 @@ function qualityGrade(score: number): string {
 
 function coverText(title: string): string {
   return title.trim().slice(0, 1) || '书'
-}
-
-const COVER_COLORS = [
-  'linear-gradient(150deg, #5d7a53 0%, #3f5a37 55%, #2f4d2a 100%)',
-  'linear-gradient(150deg, #8a6a4f 0%, #6d4f38 55%, #533a28 100%)',
-  'linear-gradient(150deg, #5b6f86 0%, #455a70 55%, #33455c 100%)',
-  'linear-gradient(150deg, #8b5e5a 0%, #6f4642 55%, #5d3936 100%)',
-  'linear-gradient(150deg, #7a6a3f 0%, #5f5330 55%, #4e4226 100%)',
-  'linear-gradient(150deg, #5f5a7a 0%, #4a4661 55%, #3b3752 100%)'
-]
-
-/** Stable per-title cover colour so the result list does not look uniform. */
-function coverStyle(title: string): { background: string } {
-  let hash = 0
-  for (const char of title.trim()) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 997
-  return { background: COVER_COLORS[hash % COVER_COLORS.length] }
 }
 
 function SearchIcon({ large }: { large?: boolean }): ReactElement {
@@ -204,6 +196,7 @@ export default function NetworkSearch({
   onOpenBook: (bookId: string) => void
 }) {
   const [keyword, setKeyword] = useState('')
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory())
   const [scope, setScope] = useState<'quality' | 'all'>('quality')
   const [payload, setPayload] = useState<NetworkSearchPayload | null>(null)
   const [sourceEvents, setSourceEvents] = useState<Record<string, string>>({})
@@ -276,13 +269,15 @@ export default function NetworkSearch({
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  const run = async (nextScope: 'quality' | 'all'): Promise<void> => {
-    const text = keyword.trim()
+  const run = async (nextScope: 'quality' | 'all', override?: string): Promise<void> => {
+    const text = (override ?? keyword).trim()
     if (!text || searching) return
+    if (override !== undefined) setKeyword(text)
     if (!networkEnabled) {
       setMessage('已关闭「允许联网」，请先在设置 → 网络里打开')
       return
     }
+    setHistory(addSearchHistory(text))
     const requestId = crypto.randomUUID()
     requestRef.current = requestId
     scopeRef.current = nextScope
@@ -402,6 +397,15 @@ export default function NetworkSearch({
             {scope === 'quality' ? '默认只搜优质书源，更快更稳' : '全量搜索较慢，适合冷门书'}
           </span>
         </div>
+        <SearchHistory
+          items={history}
+          onPick={(term) => void run(scope, term)}
+          onRemove={(term) => setHistory(removeSearchHistory(term))}
+          onClear={() => {
+            clearSearchHistory()
+            setHistory([])
+          }}
+        />
         {!networkEnabled && (
           <p className="network-offline-note">
             已关闭「允许联网」，搜索和下载不可用；已缓存章节仍可阅读。

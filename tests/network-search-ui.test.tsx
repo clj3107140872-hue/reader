@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import SearchHistory from '../src/renderer/src/components/SearchHistory'
 import {
   NetworkSearchGroupView,
   NetworkSearchNotice,
@@ -92,6 +93,32 @@ describe('searchDoneNotice', () => {
     const outcome = searchDoneNotice(done(), 'quality')
     expect(outcome.message).toContain('全量书源')
     expect(outcome.failed).toBe(false)
+  })
+})
+
+describe('SearchHistory', () => {
+  it('renders each recent keyword as a chip with its own delete button', () => {
+    const html = renderToStaticMarkup(
+      <SearchHistory
+        items={['诡秘之主', '剑来']}
+        onPick={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+      />
+    )
+    expect(html).toContain('最近搜索')
+    expect(html).toContain('诡秘之主')
+    expect(html).toContain('剑来')
+    expect(html).toContain('aria-label="删除搜索记录：剑来"')
+    expect(html).toContain('清空')
+  })
+
+  it('renders nothing when there is no history', () => {
+    expect(
+      renderToStaticMarkup(
+        <SearchHistory items={[]} onPick={() => {}} onRemove={() => {}} onClear={() => {}} />
+      )
+    ).toBe('')
   })
 })
 

@@ -721,7 +721,18 @@ export default function Library({
   return (
     <div className="app">
       <header className="toolbar">
-        <h1>{selectionMode ? `已选 ${selected.size} 本` : '我的书架'}</h1>
+        <div className="toolbar-heading">
+          <h1>{selectionMode ? `已选 ${selected.size} 本` : '我的书架'}</h1>
+          <p className="toolbar-sub">
+            {selectionMode
+              ? allSelected
+                ? '已全选，可以批量清洗、切章或删除'
+                : '点书封选中，或使用「全选」'
+              : entries.length > 0
+                ? `共 ${entries.length} 本书 · 在星空下继续读`
+                : '书架还是空的，导入一本开始阅读'}
+          </p>
+        </div>
         <div className="toolbar-actions">
           {selectionMode ? (
             <>
