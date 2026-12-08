@@ -6,12 +6,14 @@ const { spawn, execFileSync } = require('node:child_process')
 const { createServer } = require('node:http')
 const { connect: connectTcp } = require('node:net')
 const { createWriteStream } = require('node:fs')
-const { mkdtemp, readFile, rm } = require('node:fs/promises')
+const { mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 
 const ROOT = join(__dirname, '..')
 const CDP_LIST = 'http://127.0.0.1:9222/json/list'
+/** Set READER_ACCEPTANCE_SHOTS to keep UI screenshots for manual review. */
+const SHOT_DIR = process.env.READER_ACCEPTANCE_SHOTS || ''
 
 function sourceDefinition(url) {
   return {
@@ -48,6 +50,34 @@ function startFakeSource() {
       res.end('<div id="content">正文一<br>第二句</div>')
     } else if (url === '/c/2') {
       res.end('<div id="content">正文二</div>')
+    } else if (url.startsWith('/smart-search')) {
+      const keyword = new URL(url, 'http://127.0.0.1').searchParams.get('q') ?? ''
+      res.end(
+        keyword === '智能测试书'
+          ? '<div class="book"><h4><a href="/smart-book">智能测试书</a></h4></div>'
+          : '<p>没有找到</p>'
+      )
+    } else if (url === '/smart-book') {
+      res.end(
+        '<html><head><title>智能测试书_测试小说网</title></head><body>' +
+          '<form method="get" action="/smart-search"><input type="text" name="q"></form>' +
+          '<h1>智能测试书</h1><a href="/smart-toc">查看全部章节</a>' +
+          '<div class="newest">' +
+          '<a href="/smart-c/90">第90章 最新</a>' +
+          '<a href="/smart-c/89">第89章 次新</a>' +
+          '<a href="/smart-c/88">第88章 再次</a>' +
+          '</div></body></html>'
+      )
+    } else if (url === '/smart-toc') {
+      res.end(
+        '<html><body><h1>智能测试书 目录</h1><div id="smart-list"><dl>' +
+          ['第1章 开始', '第2章 继续', '第3章 再来', '第4章 还在', '第5章 结束']
+            .map((name, index) => `<dd><a href="/smart-c/${index + 1}">${name}</a></dd>`)
+            .join('') +
+          '</dl></div><a id="smart-next" href="/smart-toc/2">下一页</a></body></html>'
+      )
+    } else if (url === '/smart-c/1') {
+      res.end(`<div id="content">${'智能正文测试内容。'.repeat(60)}</div>`)
     } else {
       res.end('')
     }
@@ -224,7 +254,18 @@ async function connect(target) {
     }
     return response.result?.result?.value
   }
-  return { evaluate, close: () => ws.close() }
+  return { evaluate, send, close: () => ws.close() }
+}
+
+async function capture(page, name) {
+  if (!SHOT_DIR) return
+  await mkdir(SHOT_DIR, { recursive: true })
+  await page.send('Page.enable')
+  const response = await page.send('Page.captureScreenshot', { format: 'png' })
+  const data = response.result?.data
+  if (!data) throw new Error('截图失败：页面没有返回图片')
+  await writeFile(join(SHOT_DIR, name), Buffer.from(data, 'base64'))
+  console.log(`SHOT ${join(SHOT_DIR, name)}`)
 }
 
 async function waitFor(page, expression, label, timeoutMs = 30000) {
@@ -440,6 +481,59 @@ async function main() {
     )
     if (convertedCards.includes('网络 ·')) throw new Error('转本地后仍显示网络徽标')
     console.log('PASS 转本地后书架状态')
+
+    // 傻瓜书源：只给一个书籍页地址，自动生成目录/正文/搜索规则。
+    const smartImport = await page.evaluate(
+      `window.api.importSources({ kind: 'smart', url: ${JSON.stringify(fake.url + '/smart-book')} })`
+    )
+    if (smartImport.added !== 1) throw new Error(`智能导入失败：${JSON.stringify(smartImport)}`)
+    if (!smartImport.smart?.searchReady) {
+      throw new Error(`智能导入没有识别出搜索：${JSON.stringify(smartImport)}`)
+    }
+    if (smartImport.smart?.sampleTitle !== '智能测试书' || smartImport.smart?.chapterCount !== 5) {
+      throw new Error(`智能导入结果不对：${JSON.stringify(smartImport.smart)}`)
+    }
+    console.log('PASS 智能导入')
+
+    await page.evaluate(
+      "[...document.querySelectorAll('.toolbar-actions button')].find((button) => button.textContent === '网络搜索').click()"
+    )
+    await waitFor(page, "!!document.querySelector('.network-search-input input')", '网络搜索页没有打开')
+    await page.evaluate(
+      "[...document.querySelectorAll('.network-scope-switch button')].find((button) => button.textContent === '全量书源').click()"
+    )
+    await page.evaluate(`(() => {
+      const input = document.querySelector('.network-search-input input')
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '智能测试书')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+    await page.evaluate("document.querySelector('.network-search-bar').requestSubmit()")
+    const smartResults = await waitFor(
+      page,
+      "[...document.querySelectorAll('.network-group')].map((node) => node.textContent).join('|')",
+      '智能书源没有搜到书'
+    )
+    if (!smartResults.includes('智能测试书')) {
+      throw new Error(`智能书源搜索结果不对：${smartResults}`)
+    }
+    console.log('PASS 智能书源搜索')
+    await capture(page, 'network-search.png')
+
+    await page.evaluate("document.querySelector('.toolbar button').click()")
+    await waitFor(page, "!!document.querySelector('.card')", '从网络搜索返回书架失败')
+    await page.evaluate(
+      "[...document.querySelectorAll('.toolbar-actions button')].find((button) => button.textContent === '书源').click()"
+    )
+    await waitFor(page, "!!document.querySelector('.source-row')", '书源页没有打开')
+    await page.evaluate(
+      "[...document.querySelectorAll('button')].find((button) => button.textContent === '导入书源').click()"
+    )
+    await waitFor(page, "!!document.querySelector('.smart-import')", '智能导入对话框没有打开')
+    await capture(page, 'smart-import.png')
+    await page.evaluate("document.querySelector('.modal .drawer-close').click()")
+    await page.evaluate("document.querySelector('.toolbar button').click()")
+    await waitFor(page, "!!document.querySelector('.card')", '从书源页返回书架失败')
 
     await page.evaluate("window.api.updateSettings({ network: { enabled: false } })")
     await reload(page)

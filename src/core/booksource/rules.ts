@@ -39,10 +39,10 @@ export interface ParsedUrlOptions {
 }
 
 const TEMPLATE_RE = /\{\{([^{}]+)\}\}/g
-const SUFFIX_RE = /@(textNodes|textNode|ownText|text|html|href|src)$/i
+const SUFFIX_RE = /@(textNodes|textNode|ownText|text|html|href|src|content)$/i
 // Legado also accepts the suffix on its own (chapterName "text", chapterUrl
 // "href"). Treating those as tag selectors silently dropped every chapter.
-const BARE_SUFFIX_RE = /^(textNodes|textNode|ownText|text|html|href|src)$/i
+const BARE_SUFFIX_RE = /^(textNodes|textNode|ownText|text|html|href|src|content)$/i
 const EXPLICIT_RULE_RE = /^@(json|xpath|css):/i
 
 function variableValue(key: string, ctx: RuleContext): string | undefined {
@@ -170,6 +170,8 @@ function splitTop(text: string, separator: string): string[] {
 
 interface SelectorStep {
   selector: string
+  /** Legado's text.X step: select elements by their own text instead of CSS. */
+  text: string | null
   index: number | null
   exclude: number | null
 }
@@ -217,7 +219,11 @@ function parseSteps(selector: string): SelectorStep[] {
       value = value.slice(0, bang.index)
     }
     const index = extractIndex(value)
-    return { selector: toCssStep(index.selector), index: index.index, exclude }
+    // text.X matches by the element's own text ("查看全部章节 >>", "下一页").
+    if (/^text\./i.test(index.selector)) {
+      return { selector: '', text: index.selector.slice(5).trim(), index: index.index, exclude }
+    }
+    return { selector: toCssStep(index.selector), text: null, index: index.index, exclude }
   })
 }
 
@@ -228,7 +234,11 @@ function parseSteps(selector: string): SelectorStep[] {
  */
 function hasLegadoSyntax(selector: string): boolean {
   if (!selector || EXPLICIT_RULE_RE.test(selector)) return false
-  return selector.includes('@') || /^(id|class|tag)\./i.test(selector) || /!(-?\d+)$/.test(selector)
+  return (
+    selector.includes('@') ||
+    /^(id|class|tag|text)\./i.test(selector) ||
+    /!(-?\d+)$/.test(selector)
+  )
 }
 
 function parseSegment(raw: string): SegmentParts {
@@ -299,7 +309,7 @@ function parseSegment(raw: string): SegmentParts {
 function jsonValues(path: string, value: unknown, suffix: string): string[] {
   const found = JSONPath({ path, json: value as object, wrap: true }) as unknown[]
   return found.map((entry) => {
-    if (suffix === 'href' || suffix === 'src') {
+    if (suffix === 'href' || suffix === 'src' || suffix === 'content') {
       if (entry && typeof entry === 'object') {
         const attr = (entry as Record<string, unknown>)[suffix]
         return typeof attr === 'string' ? attr : ''
@@ -315,7 +325,7 @@ function jsonValues(path: string, value: unknown, suffix: string): string[] {
 function valuesFromNodes($: CheerioAPI, nodes: AnyNode[], suffix: string): string[] {
   const values: string[] = []
   for (const node of nodes) {
-    if (suffix === 'href' || suffix === 'src') {
+    if (suffix === 'href' || suffix === 'src' || suffix === 'content') {
       const value = $(node).attr(suffix)
       if (value) values.push(value)
       continue
@@ -337,11 +347,62 @@ function valuesFromNodes($: CheerioAPI, nodes: AnyNode[], suffix: string): strin
   return values
 }
 
+function normalizedText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+/** Concatenated direct text nodes, ignoring child elements' text. */
+function ownTextOf(node: AnyNode): string {
+  if (!('children' in node)) return ''
+  let text = ''
+  for (const child of node.children) {
+    if (child.type === 'text') text += (child as { data?: string }).data ?? ''
+  }
+  return text
+}
+
+/**
+ * Legado's text.X step. Prefer elements whose own text contains X; that skips
+ * the ancestors whose concatenated text also happens to contain it. If nothing
+ * matches own text, fall back to full text and keep only the deepest matches.
+ */
+function selectByText(
+  $: CheerioAPI,
+  scope: Cheerio<AnyNode>,
+  text: string
+): Cheerio<AnyNode> {
+  const target = normalizedText(text)
+  if (!target) return $()
+  const candidates = scope
+    .toArray()
+    .flatMap((node) => [node, ...$(node).find('*').toArray()])
+  const unique = [...new Set(candidates)]
+  const own = unique.filter((node) => normalizedText(ownTextOf(node)).includes(target))
+  const matched =
+    own.length > 0
+      ? own
+      : unique.filter((node) => normalizedText($(node).text()).includes(target))
+  const set = new Set(matched)
+  return $(
+    matched.filter(
+      (node) => !$(node).find('*').toArray().some((descendant) => set.has(descendant))
+    )
+  )
+}
+
 function selectChain($: CheerioAPI, steps: SelectorStep[]): Cheerio<AnyNode> {
   let selection: Cheerio<AnyNode> | null = null
   for (const step of steps) {
-    let found: Cheerio<AnyNode> =
-      selection === null ? $(step.selector) : selection.find(step.selector)
+    let found: Cheerio<AnyNode>
+    if (step.text !== null) {
+      found = selectByText(
+        $,
+        selection ?? ($.root() as unknown as Cheerio<AnyNode>),
+        step.text
+      )
+    } else {
+      found = selection === null ? $(step.selector) : selection.find(step.selector)
+    }
     if (step.exclude !== null) {
       const skip = step.exclude < 0 ? found.length + step.exclude : step.exclude
       found = found.filter((index: number) => index !== skip)

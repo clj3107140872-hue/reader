@@ -3,7 +3,8 @@ import {
   applyTemplate,
   evaluateRule,
   findUnsupportedRule,
-  parseUrlOptions
+  parseUrlOptions,
+  selectRuleItems
 } from '../src/core/booksource/rules'
 import { htmlToParagraphs } from '../src/core/booksource/html'
 
@@ -142,6 +143,57 @@ describe('booksource rules', () => {
     expect(
       evaluateRule('class.x.1@li@a.1@text', doc, { baseUrl: 'https://example.com' }).values
     ).toEqual(['b2'])
+  })
+
+  it('selects elements by their own text (text. steps)', () => {
+    const doc = {
+      kind: 'html' as const,
+      html:
+        '<div class="bookchapter">' +
+        '<a href="/toc/1">查看全部章节 &gt;&gt;</a>' +
+        '<a href="/book/1">书籍首页</a>' +
+        '</div>' +
+        '<div id="allchapter">' +
+        '<dl><dd><a href="/c/1">第1章 开始</a></dd><dd><a href="/c/2">第2章 继续</a></dd></dl>' +
+        '<a class="next" href="/toc/2">下一页</a>' +
+        '</div>',
+      url: 'https://example.com/book/1'
+    }
+    const ctx = { baseUrl: 'https://example.com' }
+    expect(evaluateRule('text.查看全部章节 >>@href', doc, ctx).values).toEqual(['/toc/1'])
+    expect(evaluateRule('text.下一页@href', doc, ctx).values).toEqual(['/toc/2'])
+    expect(evaluateRule('id.allchapter@text.下一页@href', doc, ctx).values).toEqual(['/toc/2'])
+    expect(
+      selectRuleItems('text.第', doc.html).map((item) => item.replace(/<[^>]+>/g, ''))
+    ).toEqual(['第1章 开始', '第2章 继续'])
+  })
+
+  it('matches text steps inside containers without picking the container itself', () => {
+    const doc = {
+      kind: 'html' as const,
+      html:
+        '<div class="result"><div class="author">作者：张三</div></div>' +
+        '<div class="result"><div class="author">作者：李四</div></div>',
+      url: 'https://example.com'
+    }
+    expect(
+      evaluateRule('text.作者：@text', doc, { baseUrl: 'https://example.com' }).values
+    ).toEqual(['作者：张三', '作者：李四'])
+  })
+
+  it('reads the content attribute used by og:novel metadata', () => {
+    const doc = {
+      kind: 'html' as const,
+      html:
+        '<html><head><meta property="og:novel:book_name" content="示例书名">' +
+        '<meta property="og:novel:author" content="示例作者"></head><body></body></html>',
+      url: 'https://example.com'
+    }
+    const ctx = { baseUrl: 'https://example.com' }
+    expect(evaluateRule('meta[property="og:novel:book_name"]@content', doc, ctx).values)
+      .toEqual(['示例书名'])
+    expect(evaluateRule('meta[property="og:novel:author"]@content', doc, ctx).values)
+      .toEqual(['示例作者'])
   })
 
   it('supports index syntax before and after the suffix', () => {

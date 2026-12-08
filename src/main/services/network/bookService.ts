@@ -13,6 +13,7 @@ import type {
   UpdateTocResult
 } from '../../../core/booksource/model'
 import type { ParsedBookInfo } from '../../../core/booksource/parse'
+import { sourceRules } from '../../../core/booksource/parse'
 import { diffToc } from '../../../core/booksource/toc'
 import type { BookMeta, ChapterMeta, CleanedChapter, LibraryEntry } from '../../../core/model'
 import { chapterTitleHash } from '../../../core/chapters'
@@ -601,13 +602,31 @@ export class NetworkBookService {
       this.tocControllers.set(id, controller)
       try {
         const tocStarted = Date.now()
+        // Books added before the tocUrl rule was understood store the detail
+        // page as tocUrl. If the source declares a tocUrl rule, resolve it
+        // again so 更新目录 can recover the full chapter list.
+        let tocUrl = meta.network.tocUrl
+        if (tocUrl === meta.network.bookUrl && sourceRules(source.definition).tocUrl) {
+          try {
+            const info = await this.reader.info(source, meta.network.bookUrl, controller.signal)
+            if (info.tocUrl && info.tocUrl !== tocUrl) {
+              tocUrl = info.tocUrl
+              meta.network.tocUrl = info.tocUrl
+            }
+          } catch {
+            // Keep the stored tocUrl; the toc fetch below reports the error.
+          }
+          if (controller.signal.aborted || this.tocCancelReasons.has(id)) {
+            throw cancellationError(this.tocCancelReasons.get(id))
+          }
+        }
         let toc: { chapters: TocChapter[]; warnings: string[] }
         try {
           toc = await this.reader.toc(
             source,
             {
               bookUrl: meta.network.bookUrl,
-              tocUrl: meta.network.tocUrl
+              tocUrl
             },
             controller.signal
           )

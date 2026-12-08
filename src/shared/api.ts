@@ -170,6 +170,21 @@ export type SourceImportRequest =
   | { kind: 'file'; dryRun?: boolean }
   | { kind: 'json'; json: string; dryRun?: boolean }
   | { kind: 'url'; url: string; dryRun?: boolean }
+  | { kind: 'smart'; url: string }
+
+/** 智能导入成功后的站点分析结果，用于在导入对话框里给用户一个交代。 */
+export interface SmartSourceReport {
+  siteName: string
+  siteUrl: string
+  sampleTitle: string
+  chapterCount: number
+  searchReady: boolean
+  warnings: string[]
+}
+
+export interface SmartImportResult extends ImportSourcesResult {
+  smart?: SmartSourceReport
+}
 
 export interface NetworkSearchRequest {
   requestId: string
@@ -358,7 +373,7 @@ export interface ReaderApi {
   toggleFullscreen(): Promise<boolean>
 
   sourceList(): Promise<SourceListItem[]>
-  importSources(request: SourceImportRequest): Promise<ImportSourcesResult>
+  importSources(request: SourceImportRequest): Promise<SmartImportResult>
   setSourceFlags(
     id: string,
     flags: { enabled?: boolean; starred?: boolean; blacklisted?: boolean }

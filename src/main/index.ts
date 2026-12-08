@@ -34,6 +34,7 @@ import { MergeService } from './services/merge'
 import { NetworkBookService } from './services/network/bookService'
 import { HttpClient } from './services/network/httpClient'
 import { NetworkSearchService } from './services/network/searchService'
+import { generateSmartSource } from './services/network/smartSource'
 import { SourceReader } from './services/network/sourceReader'
 import { MAX_IMPORT_BYTES, SourceService } from './services/network/sourceService'
 import { SourceStore } from './services/network/sourceStore'
@@ -98,6 +99,12 @@ const rulesRepo = new RuleRepository(dataDir)
 const cleaning = new CleaningService(settingsRepo, rulesRepo, library, books)
 const networkBooks = new NetworkBookRepository(dataDir)
 const networkHttp = new HttpClient()
+// 智能书源分析需要和浏览器看到同一版页面；部分站点对非浏览器 UA 返回精简页。
+const SMART_SOURCE_HEADERS: Record<string, string> = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'Accept-Language': 'zh-CN,zh;q=0.9'
+}
 const sourceStore = new SourceStore(dataDir)
 const sourceService = new SourceService(sourceStore, networkHttp, library)
 const sourceReader = new SourceReader(networkHttp)
@@ -670,6 +677,16 @@ if (hasSingleInstanceLock) {
     }
     ipcMain.handle('source:list', () => sourceService.list())
     ipcMain.handle('source:import', async (event, request: SourceImportRequest) => {
+      if (request.kind === 'smart') {
+        assertNetworkEnabled()
+        const generated = await generateSmartSource(async (url) => {
+          const response = await networkHttp.request({ url, headers: SMART_SOURCE_HEADERS })
+          return { url: response.url, html: response.text }
+        }, request.url)
+        const result = await sourceService.importJson(JSON.stringify(generated.definition))
+        await networkBookService.relinkSources()
+        return { ...result, smart: generated.report }
+      }
       if (request.kind === 'json') {
         const result = await sourceService.importJson(request.json, request.dryRun)
         await networkBookService.relinkSources()

@@ -4,6 +4,49 @@ import type { NetworkSearchGroup, NetworkSearchItem } from '../../../core/bookso
 import type { NetworkSearchDone, NetworkSearchPayload } from '../../../shared/api'
 import { errorText } from '../errors'
 
+function qualityGrade(score: number): string {
+  if (score >= 75) return 'good'
+  if (score >= 50) return 'mid'
+  return 'bad'
+}
+
+function coverText(title: string): string {
+  return title.trim().slice(0, 1) || '书'
+}
+
+const COVER_COLORS = [
+  'linear-gradient(150deg, #5d7a53 0%, #3f5a37 55%, #2f4d2a 100%)',
+  'linear-gradient(150deg, #8a6a4f 0%, #6d4f38 55%, #533a28 100%)',
+  'linear-gradient(150deg, #5b6f86 0%, #455a70 55%, #33455c 100%)',
+  'linear-gradient(150deg, #8b5e5a 0%, #6f4642 55%, #5d3936 100%)',
+  'linear-gradient(150deg, #7a6a3f 0%, #5f5330 55%, #4e4226 100%)',
+  'linear-gradient(150deg, #5f5a7a 0%, #4a4661 55%, #3b3752 100%)'
+]
+
+/** Stable per-title cover colour so the result list does not look uniform. */
+function coverStyle(title: string): { background: string } {
+  let hash = 0
+  for (const char of title.trim()) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 997
+  return { background: COVER_COLORS[hash % COVER_COLORS.length] }
+}
+
+function SearchIcon({ large }: { large?: boolean }): ReactElement {
+  return (
+    <svg
+      className={large ? 'network-icon large' : 'network-icon'}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.6-3.6" />
+    </svg>
+  )
+}
+
 export function NetworkSearchGroupView({
   group,
   expanded,
@@ -21,22 +64,39 @@ export function NetworkSearchGroupView({
 }) {
   const best = group.items.find((item) => item.sourceId === group.bestSourceId) ?? group.items[0]
   const others = group.items.filter((item) => item !== best)
-  const renderItem = (item: NetworkSearchItem): ReactElement => {
+  const renderItem = (item: NetworkSearchItem, compact = false): ReactElement => {
     const key = `${item.sourceId}:${item.bookUrl}`
     const shelfId = item.shelfId
     return (
-      <div key={item.sourceId} className="network-result">
+      <div key={`${item.sourceId}:${item.bookUrl}`} className={compact ? 'network-result compact' : 'network-result'}>
+        {!compact && (
+          <div className="network-cover" style={coverStyle(item.title)} aria-hidden="true">
+            <span>{coverText(item.title)}</span>
+          </div>
+        )}
         <div className="network-result-main">
           <div className="network-result-title">
-            {item.title}
+            <span className="network-result-name">{item.title}</span>
             {item.author && <span className="network-result-author">{item.author}</span>}
             {item.starred && <span className="tag star">标星</span>}
             {item.inShelf && <span className="tag">已在书架</span>}
           </div>
-          <div className="network-result-sub">
-            来源：{item.sourceName} · 评分 {item.qualityScore.toFixed(1)}
-            {item.lastChapter ? ` · 最新：${item.lastChapter}` : ''}
-          </div>
+          {compact ? (
+            <div className="network-result-sub">
+              来源：{item.sourceName} · 评分 {item.qualityScore.toFixed(1)}
+              {item.lastChapter ? ` · 最新：${item.lastChapter}` : ''}
+            </div>
+          ) : (
+            <div className="network-result-meta">
+              <span className="network-source-badge">{item.sourceName}</span>
+              <span className={`network-score ${qualityGrade(item.qualityScore)}`}>
+                评分 {item.qualityScore.toFixed(1)}
+              </span>
+              {item.lastChapter && (
+                <span className="network-latest">最新：{item.lastChapter}</span>
+              )}
+            </div>
+          )}
           {item.intro && <p className="network-result-intro">{item.intro}</p>}
         </div>
         {shelfId ? (
@@ -59,12 +119,15 @@ export function NetworkSearchGroupView({
     <article className="network-group">
       {renderItem(best)}
       {others.length > 0 && (
-        <>
+        <div className="network-others-wrap">
           <button className="network-others" onClick={onToggle}>
             {expanded ? '收起其他来源' : `其他来源 ${others.length}`}
+            <span className={expanded ? 'network-chevron open' : 'network-chevron'} aria-hidden="true">
+              ▾
+            </span>
           </button>
-          {expanded && others.map(renderItem)}
-        </>
+          {expanded && <div className="network-others-list">{others.map((item) => renderItem(item, true))}</div>}
+        </div>
       )}
     </article>
   )
@@ -271,29 +334,81 @@ export default function NetworkSearch({
     }
   }
 
+  const groupCount = payload?.groups.length ?? 0
+  const showWelcome = !searching && !payload && !message
+
   return (
-    <div className="app">
+    <div className="app network-page">
       <header className="toolbar">
         <button className="ghost" onClick={onBack}>← 书架</button>
         <h1>网络搜索</h1>
-        <div className="toolbar-actions">
-          <select className="network-scope" value={scope} onChange={(event) => setScope(event.target.value as 'quality' | 'all')} aria-label="搜索范围">
-            <option value="quality">优质书源</option>
-            <option value="all">全量书源</option>
-          </select>
-        </div>
+        <div className="toolbar-actions" />
       </header>
-      <form className="network-search-bar" onSubmit={(event) => { event.preventDefault(); void run(scope) }}>
-        <input
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="输入书名或作者"
-          autoFocus
-        />
-        <button type="submit" disabled={searching || !keyword.trim()}>{searching ? '搜索中…' : '搜索'}</button>
-        {searching && <button type="button" className="ghost" onClick={() => void window.api.cancelNetworkSearch(requestRef.current)}>取消</button>}
-      </form>
-      {!networkEnabled && <p className="hint">已关闭「允许联网」，搜索和下载不可用；已缓存章节仍可阅读。</p>}
+
+      <section className="network-hero">
+        <div className="network-hero-copy">
+          <p className="network-hero-kicker">全网搜书</p>
+          <h2>想看的书，直接搜</h2>
+          <p className="network-hero-sub">同时搜索你导入的所有书源，挑最好的来源加入书架。</p>
+        </div>
+        <form
+          className="network-search-bar"
+          onSubmit={(event) => { event.preventDefault(); void run(scope) }}
+        >
+          <div className="network-search-input">
+            <SearchIcon />
+            <input
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder="输入书名或作者，例如：诡秘之主"
+              autoFocus
+            />
+          </div>
+          <button type="submit" className="network-search-submit" disabled={searching || !keyword.trim()}>
+            {searching ? '搜索中…' : '搜索'}
+          </button>
+          {searching && (
+            <button
+              type="button"
+              className="network-search-cancel"
+              onClick={() => void window.api.cancelNetworkSearch(requestRef.current)}
+            >
+              取消
+            </button>
+          )}
+        </form>
+        <div className="network-scope-row">
+          <div className="network-scope-switch" role="group" aria-label="搜索范围">
+            <button
+              type="button"
+              className={scope === 'quality' ? 'active' : ''}
+              aria-pressed={scope === 'quality'}
+              disabled={searching}
+              onClick={() => setScope('quality')}
+            >
+              优质书源
+            </button>
+            <button
+              type="button"
+              className={scope === 'all' ? 'active' : ''}
+              aria-pressed={scope === 'all'}
+              disabled={searching}
+              onClick={() => setScope('all')}
+            >
+              全量书源
+            </button>
+          </div>
+          <span className="network-scope-hint">
+            {scope === 'quality' ? '默认只搜优质书源，更快更稳' : '全量搜索较慢，适合冷门书'}
+          </span>
+        </div>
+        {!networkEnabled && (
+          <p className="network-offline-note">
+            已关闭「允许联网」，搜索和下载不可用；已缓存章节仍可阅读。
+          </p>
+        )}
+      </section>
+
       <NetworkSearchNotice
         message={message}
         retry={searchFailed && !searching}
@@ -308,17 +423,42 @@ export default function NetworkSearch({
         onRetry={() => void run(scopeRef.current)}
         onSearchAll={() => void run('all')}
       />
+
       {searching && (
-        <p className="hint">
-          已搜索 {payload?.searched ?? 0} 个来源，成功 {payload?.succeeded ?? 0} 个，空 {payload?.empty ?? 0} 个，失败 {payload?.failed ?? 0} 个
-        </p>
+        <div className="network-progress-card">
+          <span className="network-spinner" aria-hidden="true" />
+          <div className="network-progress-main">
+            <p className="network-progress-title">正在搜索「{keyword.trim()}」…</p>
+            <p className="network-progress-sub">
+              已搜索 {payload?.searched ?? 0} 个来源 · 成功 {payload?.succeeded ?? 0} 个 ·
+              空 {payload?.empty ?? 0} 个 · 失败 {payload?.failed ?? 0} 个
+            </p>
+          </div>
+        </div>
       )}
+
       {Object.values(sourceEvents).length > 0 && (
         <details className="network-progress">
           <summary>搜索明细</summary>
           <ul>{Object.entries(sourceEvents).map(([id, text]) => <li key={id}>{text}</li>)}</ul>
         </details>
       )}
+
+      {showWelcome && (
+        <div className="network-welcome">
+          <div className="network-welcome-icon"><SearchIcon large /></div>
+          <p className="network-welcome-title">输入书名或作者开始搜书</p>
+          <p className="network-welcome-sub">会同时搜索你导入的所有书源，并排好最佳来源。</p>
+        </div>
+      )}
+
+      {groupCount > 0 && (
+        <div className="network-results-head">
+          <span>找到 {groupCount} 本书</span>
+          <span className="network-results-note">按匹配度与书源质量排序</span>
+        </div>
+      )}
+
       <div className="network-results">
         {payload?.groups.map((group) => (
           <NetworkSearchGroupView
