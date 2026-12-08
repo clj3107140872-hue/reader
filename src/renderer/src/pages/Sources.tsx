@@ -93,7 +93,7 @@ export default function Sources({
   }
 
   return (
-    <div className="app">
+    <div className="app sources-page">
       <header className="toolbar">
         <button className="ghost" onClick={onBack}>← 书架</button>
         <h1>书源</h1>

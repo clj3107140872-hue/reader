@@ -2242,12 +2242,21 @@ body[data-slacking='markdown'] { background: #121314; }
    书源 / 网络搜索与弹窗；阅读页和伪装窗口各自保留自己的配色。
 --------------------------------------------------------------------------- */
 :root {
-  --sky-bg-1: #f7faff;
-  --sky-bg-2: #e7eefb;
+  --sky-bg-1: #f6f9ff;
+  --sky-bg-2: #b6d0f3;
   --sky-background:
-    radial-gradient(900px 560px at 88% -10%, rgba(86, 132, 255, 0.1), transparent 65%),
-    radial-gradient(760px 480px at -8% 108%, rgba(120, 92, 235, 0.07), transparent 70%),
-    linear-gradient(168deg, #f9fbff 0%, #f1f5fd 55%, #e8eefb 100%);
+    radial-gradient(1000px 620px at 84% -8%, rgba(86, 132, 255, 0.12), transparent 62%),
+    radial-gradient(820px 520px at -6% 106%, rgba(120, 92, 235, 0.08), transparent 70%),
+    linear-gradient(
+      180deg,
+      #f6f9ff 0%,
+      #f6f9ff 5%,
+      #eef5fe 22%,
+      #e2eefc 44%,
+      #d3e5fa 66%,
+      #c3d9f6 84%,
+      #b6d0f3 100%
+    );
   --sky-surface: rgba(255, 255, 255, 0.78);
   --sky-surface-solid: #ffffff;
   --sky-surface-2: #f5f8ff;
@@ -2272,6 +2281,9 @@ body[data-slacking='markdown'] { background: #121314; }
   --sky-ring: 0 0 0 3px rgba(75, 124, 255, 0.16);
   --sky-card: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
   --sky-glass: rgba(255, 255, 255, 0.82);
+  --sky-card-hover-border: #b9cdf0;
+  --sky-card-hover-shadow: 0 18px 36px rgba(41, 70, 143, 0.16), 0 0 0 1px rgba(59, 108, 246, 0.16);
+  --sky-card-glow: rgba(96, 140, 255, 0.16);
   --sky-button-shadow: 0 4px 14px rgba(59, 108, 246, 0.22);
   --sky-button-shadow-hover: 0 8px 20px rgba(59, 108, 246, 0.28);
   --sky-hero: linear-gradient(135deg, #f4f8ff 0%, #eef3fd 55%, #e7edfb 100%);
@@ -2280,20 +2292,26 @@ body[data-slacking='markdown'] { background: #121314; }
 }
 
 :root[data-app-theme='night'] {
-  --sky-bg-1: #0a1124;
+  --sky-bg-1: #04102b;
   --sky-bg-2: #03050b;
   --sky-background:
-    radial-gradient(circle at 9% 78%, rgba(214, 226, 255, 0.5) 0 1.2px, transparent 1.9px),
-    radial-gradient(circle at 23% 92%, rgba(214, 226, 255, 0.38) 0 1px, transparent 1.7px),
-    radial-gradient(circle at 38% 73%, rgba(214, 226, 255, 0.28) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 54% 88%, rgba(214, 226, 255, 0.45) 0 1.4px, transparent 2.1px),
-    radial-gradient(circle at 67% 68%, rgba(214, 226, 255, 0.25) 0 0.9px, transparent 1.5px),
-    radial-gradient(circle at 79% 84%, rgba(214, 226, 255, 0.4) 0 1.1px, transparent 1.8px),
-    radial-gradient(circle at 92% 94%, rgba(214, 226, 255, 0.3) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 45% 96%, rgba(214, 226, 255, 0.35) 0 1px, transparent 1.7px),
-    radial-gradient(1000px 640px at 82% -12%, rgba(64, 104, 235, 0.17), transparent 66%),
-    radial-gradient(900px 560px at -12% 104%, rgba(110, 82, 220, 0.12), transparent 70%),
-    linear-gradient(168deg, #0a1124 0%, #060b17 55%, #03050b 100%);
+    radial-gradient(1200px 760px at 78% 2%, rgba(255, 255, 255, 0.55), transparent 58%),
+    radial-gradient(900px 620px at 4% 44%, rgba(132, 176, 255, 0.2), transparent 66%),
+    radial-gradient(1000px 640px at 94% 94%, rgba(84, 108, 214, 0.28), transparent 70%),
+    linear-gradient(
+      180deg,
+      #e9f2ff 0%,
+      #e9f2ff 5%,
+      #d8e9fd 12%,
+      #b6d2f2 23%,
+      #8bb4e7 35%,
+      #628fd4 47%,
+      #416fbc 59%,
+      #2a549d 71%,
+      #17397a 83%,
+      #0a2353 93%,
+      #04102b 100%
+    );
   --sky-surface: rgba(13, 22, 42, 0.82);
   --sky-surface-solid: #0f182c;
   --sky-surface-2: #0a1326;
@@ -2318,6 +2336,9 @@ body[data-slacking='markdown'] { background: #121314; }
   --sky-ring: 0 0 0 3px rgba(122, 162, 255, 0.22);
   --sky-card: linear-gradient(180deg, rgba(17, 28, 52, 0.92) 0%, rgba(9, 16, 32, 0.96) 100%);
   --sky-glass: rgba(10, 17, 35, 0.78);
+  --sky-card-hover-border: #3d5a94;
+  --sky-card-hover-shadow: 0 20px 46px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(122, 162, 255, 0.35), 0 0 32px rgba(90, 140, 255, 0.16);
+  --sky-card-glow: rgba(122, 162, 255, 0.16);
   --sky-button-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
   --sky-button-shadow-hover: 0 8px 20px rgba(0, 0, 0, 0.4);
   --sky-hero: linear-gradient(135deg, #0e1a36 0%, #0a1226 55%, #0c1630 100%);
@@ -2325,12 +2346,118 @@ body[data-slacking='markdown'] { background: #121314; }
   --sky-cover-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }
 
-/* 柔和的渐变背景；星点只落在夜色最深的下半部分 */
+/* 蓝白 → 蓝 → 深蓝的天空；星点只落在最深的夜空里 */
 :root[data-app-theme] body:not([data-slacking]) {
   background-color: var(--sky-bg-1);
   background-image: var(--sky-background);
   background-attachment: fixed;
   color: var(--sky-text);
+}
+
+/* 星空层：固定在天幕上，只盖在书架 / 书源 / 搜索页后面 */
+.sky-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#root > .app { position: relative; z-index: 1; }
+/* 夜间才出现星星和缓慢漂移的星云；白天只有干净的渐变 */
+.sky-glow,
+.sky-stars { display: none; }
+:root[data-app-theme='night'] .sky-backdrop { display: block; }
+:root[data-app-theme='night'] .sky-stars { display: block; }
+:root[data-app-theme='night'] .sky-glow { display: block; }
+.sky-glow {
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(620px 380px at 16% 90%, rgba(92, 138, 255, 0.28), transparent 66%),
+    radial-gradient(760px 430px at 84% 97%, rgba(112, 88, 232, 0.22), transparent 68%),
+    radial-gradient(560px 340px at 54% 66%, rgba(120, 180, 255, 0.14), transparent 70%);
+  animation: sky-drift 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes sky-drift {
+  from { transform: translate3d(-1.4%, 0.8%, 0) scale(1); }
+  to { transform: translate3d(1.4%, -0.8%, 0) scale(1.05); }
+}
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  will-change: opacity;
+}
+.sky-stars-1 {
+  animation: sky-twinkle 8s ease-in-out -2.5s infinite alternate;
+  background-image:
+    radial-gradient(circle at 7% 87%, rgba(255, 255, 255, 0.92) 0 1.6px, rgba(156, 196, 255, 0.35) 2.6px, transparent 6px),
+    radial-gradient(circle at 15% 76%, rgba(230, 241, 255, 0.78) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 24% 93%, rgba(255, 255, 255, 0.88) 0 1.5px, rgba(156, 196, 255, 0.3) 2.5px, transparent 5.5px),
+    radial-gradient(circle at 33% 81%, rgba(220, 234, 255, 0.66) 0 1.1px, transparent 1.9px),
+    radial-gradient(circle at 41% 90%, rgba(240, 247, 255, 0.72) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 49% 73%, rgba(214, 230, 255, 0.55) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 57% 86%, rgba(255, 255, 255, 0.9) 0 1.5px, rgba(156, 196, 255, 0.32) 2.5px, transparent 5.5px),
+    radial-gradient(circle at 64% 95%, rgba(226, 238, 255, 0.7) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 72% 78%, rgba(230, 241, 255, 0.62) 0 1.1px, transparent 1.9px),
+    radial-gradient(circle at 79% 89%, rgba(255, 255, 255, 0.8) 0 1.3px, transparent 2.1px),
+    radial-gradient(circle at 86% 72%, rgba(216, 232, 255, 0.5) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 92% 94%, rgba(240, 247, 255, 0.74) 0 1.3px, transparent 2.1px),
+    radial-gradient(circle at 97% 83%, rgba(226, 238, 255, 0.6) 0 1.1px, transparent 1.9px);
+}
+.sky-stars-2 {
+  animation: sky-twinkle 11.5s ease-in-out -6s infinite alternate;
+  background-image:
+    radial-gradient(circle at 4% 74%, rgba(206, 224, 255, 0.5) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 11% 92%, rgba(222, 236, 255, 0.56) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 20% 83%, rgba(198, 218, 255, 0.4) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 27% 70%, rgba(214, 230, 255, 0.46) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 35% 97%, rgba(222, 236, 255, 0.5) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 43% 79%, rgba(206, 224, 255, 0.44) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 51% 91%, rgba(230, 241, 255, 0.58) 0 1.1px, transparent 1.8px),
+    radial-gradient(circle at 59% 67%, rgba(196, 216, 255, 0.38) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 66% 85%, rgba(222, 236, 255, 0.52) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 74% 72%, rgba(206, 224, 255, 0.44) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 81% 96%, rgba(230, 241, 255, 0.56) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 88% 80%, rgba(198, 218, 255, 0.4) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 95% 68%, rgba(214, 230, 255, 0.46) 0 1px, transparent 1.7px),
+    radial-gradient(circle at 29% 69%, rgba(196, 216, 255, 0.34) 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 62% 73%, rgba(206, 224, 255, 0.3) 0 0.9px, transparent 1.6px);
+}
+.sky-stars-3 {
+  animation: sky-twinkle 15s ease-in-out -9s infinite alternate;
+  background-image:
+    radial-gradient(circle at 9% 81%, rgba(196, 216, 255, 0.32) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 17% 95%, rgba(206, 224, 255, 0.36) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 26% 76%, rgba(190, 212, 255, 0.3) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 38% 69%, rgba(196, 216, 255, 0.28) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 45% 93%, rgba(206, 224, 255, 0.34) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 53% 82%, rgba(196, 216, 255, 0.3) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 61% 74%, rgba(190, 212, 255, 0.28) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 69% 97%, rgba(206, 224, 255, 0.34) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 76% 87%, rgba(196, 216, 255, 0.3) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 84% 76%, rgba(190, 212, 255, 0.28) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 90% 91%, rgba(206, 224, 255, 0.32) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 98% 72%, rgba(190, 212, 255, 0.26) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 31% 88%, rgba(196, 216, 255, 0.3) 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 55% 72%, rgba(190, 212, 255, 0.24) 0 0.8px, transparent 1.4px);
+}
+@keyframes sky-twinkle {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+/* 浅色天空下直接落在背景上的提示改用深蓝字，保证可读 */
+:root[data-app-theme='night'] #root .library-page > .hint,
+:root[data-app-theme='night'] #root .library-page > .empty,
+:root[data-app-theme='night'] #root .sources-page > .empty {
+  color: #2d4877;
+}
+:root[data-app-theme='night'] #root .network-page .network-notice .hint,
+:root[data-app-theme='night'] #root .network-page .network-results-note,
+:root[data-app-theme='night'] #root .network-page .network-welcome-sub {
+  color: #dbe7fb;
 }
 
 /* 顶部工具栏：玻璃卡片 */
@@ -2474,10 +2601,27 @@ body[data-slacking='markdown'] { background: #121314; }
   box-shadow: var(--sky-shadow-soft);
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
+#root .app .card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    240px circle at var(--card-glow-x, 50%) var(--card-glow-y, 50%),
+    var(--sky-card-glow),
+    transparent 68%
+  );
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+#root .app .card:hover::before { opacity: 1; }
+#root .app .card > * { position: relative; z-index: 1; }
 #root .app .card:hover {
-  transform: translateY(-2px);
-  border-color: var(--sky-border-strong);
-  box-shadow: var(--sky-shadow);
+  transform: translateY(-4px);
+  border-color: var(--sky-card-hover-border);
+  box-shadow: var(--sky-card-hover-shadow);
 }
 #root .app .card-open { padding: 14px 38px 14px 14px; }
 #root .app .card-open:focus-visible { outline: 2px solid var(--sky-accent); outline-offset: -2px; }
@@ -2486,8 +2630,31 @@ body[data-slacking='markdown'] { background: #121314; }
   border-radius: 9px;
   box-shadow: var(--sky-cover-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   text-shadow: 0 2px 6px rgba(4, 10, 30, 0.45);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
 }
-#root .app .title { color: var(--sky-text); }
+#root .app .cover::after {
+  content: '';
+  position: absolute;
+  inset: -30% -70%;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.34) 50%, transparent 58%);
+  transform: translateX(-46%);
+  opacity: 0;
+  transition: transform 0.65s ease, opacity 0.35s ease;
+  pointer-events: none;
+}
+#root .app .card:hover .cover {
+  transform: translateY(-1px) scale(1.05);
+  box-shadow: var(--sky-cover-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+#root .app .card:hover .cover::after {
+  transform: translateX(46%);
+  opacity: 1;
+}
+#root .app .title {
+  color: var(--sky-text);
+  transition: color 0.2s ease;
+}
+#root .app .card:hover .title { color: var(--sky-accent-ink); }
 #root .app .sub { color: var(--sky-muted); }
 #root .app .sub.warn { color: var(--sky-warn); }
 #root .app .card-more {
@@ -2800,10 +2967,18 @@ body[data-slacking='markdown'] { background: #121314; }
 
 @media (prefers-reduced-motion: reduce) {
   #root .app .card,
+  #root .app .cover,
+  #root .app .card::before,
+  #root .app .cover::after,
+  #root .app .title,
   #root .app > .toolbar button,
   #root .app .modal-button,
   #root .app .network-search-submit,
   #root .app .network-add,
   #root .app .search-history-chip { transition: none; }
   #root .app .card:hover { transform: none; }
+  #root .app .card:hover .cover { transform: none; }
+  #root .app .card:hover .cover::after { opacity: 0; }
+  .sky-glow,
+  .sky-stars { animation: none; }
 }

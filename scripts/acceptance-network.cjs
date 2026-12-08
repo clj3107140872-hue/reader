@@ -557,6 +557,13 @@ async function main() {
     )
     await waitFor(page, "!!document.querySelector('.card')", '夜间书架没有卡片')
     await capture(page, 'library-night.png')
+    // 悬停书架卡片：检查抬升、光标光晕与封面扫光。
+    const cardPoint = await page.evaluate(
+      "(() => { const rect = document.querySelector('.card').getBoundingClientRect(); return { x: rect.left + rect.width * 0.6, y: rect.top + rect.height / 2 }; })()"
+    )
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cardPoint.x, y: cardPoint.y })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await capture(page, 'library-hover-night.png')
     await page.evaluate("document.querySelector('.card-open').click()")
     await waitFor(page, "!!document.querySelector('.reader')", '夜间阅读页没有打开')
     await capture(page, 'reader-night.png')

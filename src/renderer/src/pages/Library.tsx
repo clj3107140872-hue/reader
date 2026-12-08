@@ -719,7 +719,7 @@ export default function Library({
     : null
 
   return (
-    <div className="app">
+    <div className="app library-page">
       <header className="toolbar">
         <div className="toolbar-heading">
           <h1>{selectionMode ? `已选 ${selected.size} 本` : '我的书架'}</h1>

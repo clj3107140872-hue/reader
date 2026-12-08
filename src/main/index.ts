@@ -164,19 +164,41 @@ let windowKind: WindowKind = 'normal'
 
 const TITLEBAR_HEIGHT = 34
 
-/** Native window-control colours, matched to the app's day/night chrome. */
-function titleBarPalette(settings: AppSettings): { color: string; symbolColor: string } {
-  const dark = resolveTheme(settings, nativeTheme.shouldUseDarkColors) === 'dark'
-  return dark
-    ? { color: '#0a1124', symbolColor: '#dfe7ff' }
-    : { color: '#f6f9ff', symbolColor: '#16233f' }
+/**
+ * Native window-control colours, matched to what is painted right below the
+ * strip: the app chrome sky when browsing, the reader palette inside a book.
+ */
+function titleBarPalette(
+  settings: AppSettings,
+  reading: boolean
+): { color: string; symbolColor: string } {
+  const theme = resolveTheme(settings, nativeTheme.shouldUseDarkColors)
+  if (!reading) {
+    // The night chrome sky starts as a pale blue-white, so the strip does too.
+    return theme === 'dark'
+      ? { color: '#e9f2ff', symbolColor: '#1b2c4f' }
+      : { color: '#f6f9ff', symbolColor: '#16233f' }
+  }
+  switch (theme) {
+    case 'dark':
+      return { color: '#0d1424', symbolColor: '#dfe7ff' }
+    case 'green':
+      return { color: '#e8f0e3', symbolColor: '#26332a' }
+    case 'sepia':
+      return { color: '#f4ecd8', symbolColor: '#4a3b2a' }
+    default:
+      return { color: '#eef3fc', symbolColor: '#16233f' }
+  }
 }
 
 function applyTitleBarOverlay(settings: AppSettings): void {
   if (process.platform !== 'win32') return
   const win = mainWindow
   if (!win || win.isDestroyed() || windowKind !== 'normal') return
-  win.setTitleBarOverlay({ ...titleBarPalette(settings), height: TITLEBAR_HEIGHT })
+  win.setTitleBarOverlay({
+    ...titleBarPalette(settings, currentBookId !== null),
+    height: TITLEBAR_HEIGHT
+  })
 }
 let currentBookId: string | null = null
 let registeredBossKey: string | null = null
@@ -458,7 +480,7 @@ function createWindow(
   // The library always keeps a normal frame; the disguise only applies while a
   // book is open.
   const disguise = bookId ? settings.slacking.disguise : 'none'
-  const palette = titleBarPalette(settings)
+  const palette = titleBarPalette(settings, bookId !== null)
   const win = new BrowserWindow({
     width: clamped.width,
     height: clamped.height,
@@ -631,6 +653,9 @@ if (hasSingleInstanceLock) {
         // flushes; only a style change needs the handshake.
         await swapWindow(saved, nextBookId, previousBookId !== null && nextBookId !== null)
       }
+      // The chrome sky and the reader palette have different colours behind
+      // the native window controls.
+      applyTitleBarOverlay(saved)
     })
     ipcMain.handle('window:toggle-fullscreen', (event) => {
       const win = BrowserWindow.fromWebContents(event.sender)

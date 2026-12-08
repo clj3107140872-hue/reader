@@ -120,6 +120,14 @@ export default function App() {
 
   return (
     <>
+      {view.name !== 'reader' && (
+        <div className="sky-backdrop" aria-hidden="true">
+          <div className="sky-glow" />
+          <div className="sky-stars sky-stars-1" />
+          <div className="sky-stars sky-stars-2" />
+          <div className="sky-stars sky-stars-3" />
+        </div>
+      )}
       <div className="wco-titlebar" aria-hidden="true" />
       {settingsError && (
         <div className="toast" role="status">
