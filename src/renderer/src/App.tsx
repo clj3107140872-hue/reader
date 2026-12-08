@@ -120,6 +120,7 @@ export default function App() {
 
   return (
     <>
+      <div className="wco-titlebar" aria-hidden="true" />
       {settingsError && (
         <div className="toast" role="status">
           {settingsError}

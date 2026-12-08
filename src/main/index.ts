@@ -6,6 +6,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeTheme,
   screen
 } from 'electron'
 import type { MessageBoxOptions, OpenDialogOptions, Rectangle, WebContents } from 'electron'
@@ -22,7 +23,7 @@ import type {
   StartupNotice
 } from '../shared/api'
 import type { SettingsPatch } from '../shared/settings'
-import { disguiseWindowKind } from '../shared/settings'
+import { disguiseWindowKind, resolveTheme } from '../shared/settings'
 import { isDarkBitmap } from './services/backdrop'
 import { BackupService } from './services/backup'
 import { CleaningService } from './services/cleaning'
@@ -160,6 +161,23 @@ type WindowKind = ReturnType<typeof disguiseWindowKind>
 
 let mainWindow: BrowserWindow | null = null
 let windowKind: WindowKind = 'normal'
+
+const TITLEBAR_HEIGHT = 34
+
+/** Native window-control colours, matched to the app's day/night chrome. */
+function titleBarPalette(settings: AppSettings): { color: string; symbolColor: string } {
+  const dark = resolveTheme(settings, nativeTheme.shouldUseDarkColors) === 'dark'
+  return dark
+    ? { color: '#0a1124', symbolColor: '#dfe7ff' }
+    : { color: '#f6f9ff', symbolColor: '#16233f' }
+}
+
+function applyTitleBarOverlay(settings: AppSettings): void {
+  if (process.platform !== 'win32') return
+  const win = mainWindow
+  if (!win || win.isDestroyed() || windowKind !== 'normal') return
+  win.setTitleBarOverlay({ ...titleBarPalette(settings), height: TITLEBAR_HEIGHT })
+}
 let currentBookId: string | null = null
 let registeredBossKey: string | null = null
 let slackingSettings: AppSettings['slacking'] | null = null
@@ -440,6 +458,7 @@ function createWindow(
   // The library always keeps a normal frame; the disguise only applies while a
   // book is open.
   const disguise = bookId ? settings.slacking.disguise : 'none'
+  const palette = titleBarPalette(settings)
   const win = new BrowserWindow({
     width: clamped.width,
     height: clamped.height,
@@ -453,7 +472,15 @@ function createWindow(
     resizable: kind !== 'transparent',
     hasShadow: kind !== 'transparent',
     backgroundColor:
-      kind === 'transparent' ? '#00000000' : kind === 'code' ? '#121314' : '#f5f3ee',
+      kind === 'transparent' ? '#00000000' : kind === 'code' ? '#121314' : palette.color,
+    // Keep the native controls but drop the white OS title bar; the renderer
+    // leaves a matching drag strip at the top and pads content below it.
+    ...(process.platform === 'win32' && kind === 'normal'
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: { ...palette, height: TITLEBAR_HEIGHT }
+        }
+      : {}),
     opacity: settings.slacking.opacity,
     alwaysOnTop: settings.slacking.alwaysOnTop,
     ...(app.isPackaged ? {} : { icon: join(__dirname, '../../build/icon.png') }),
@@ -577,7 +604,12 @@ if (hasSingleInstanceLock) {
           applySlackingSettings(saved.slacking)
         }
       }
+      applyTitleBarOverlay(saved)
       return saved
+    })
+    // Follow OS light/dark changes while themeMode is 'system'.
+    nativeTheme.on('updated', () => {
+      void settingsRepo.read().then(applyTitleBarOverlay).catch(() => {})
     })
     // Told by the old renderer after it has persisted its reading position,
     // right before a disguise window swap destroys it.
