@@ -100,6 +100,22 @@ describe('NetworkBookService', () => {
     expect(again.cached).toBe(true)
   })
 
+  it('re-resolves a legacy tocUrl that stored the detail page', async () => {
+    const { server, service, networkBooks } = await setup()
+    const sourceId = (await service.sources.list())[0].id
+    const { entry } = await service.add({ sourceId, bookUrl: `${server.url}/info` })
+
+    // Books added before text.X tocUrl rules worked stored the detail page
+    // as their tocUrl, so only its latest-chapter snippet was visible.
+    const meta = await networkBooks.readMeta(entry.id)
+    meta.network!.tocUrl = `${server.url}/info`
+    await networkBooks.writeMeta(entry.id, meta)
+
+    const updated = await service.updateToc(entry.id)
+    expect(updated.total).toBe(2)
+    expect((await networkBooks.readMeta(entry.id)).network?.tocUrl).toBe(`${server.url}/toc`)
+  })
+
   it('requests a chapter once for concurrent readers', async () => {
     const { service, server } = await setup()
     const { entry } = await service.add({
