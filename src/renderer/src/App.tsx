@@ -118,16 +118,14 @@ export default function App() {
     })
   }
 
+  // 外壳上的日夜切换只关心最终显示效果：从「跟随系统」点一下也会进到明确的一天。
+  const toggleAppTheme = (): void => {
+    updateSettings({ themeMode: appTheme === 'night' ? 'day' : 'night' })
+  }
+  const night = appTheme === 'night'
+
   return (
     <>
-      {view.name !== 'reader' && (
-        <div className="sky-backdrop" aria-hidden="true">
-          <div className="sky-glow" />
-          <div className="sky-stars sky-stars-1" />
-          <div className="sky-stars sky-stars-2" />
-          <div className="sky-stars sky-stars-3" />
-        </div>
-      )}
       <div className="wco-titlebar" aria-hidden="true" />
       {settingsError && (
         <div className="toast" role="status">
@@ -146,11 +144,15 @@ export default function App() {
         <Sources
           settings={settings}
           onSettingsChange={updateSettings}
+          night={night}
+          onToggleTheme={toggleAppTheme}
           onBack={() => setView({ name: 'library' })}
         />
       ) : view.name === 'network-search' ? (
         <NetworkSearch
           networkEnabled={settings.network.enabled}
+          night={night}
+          onToggleTheme={toggleAppTheme}
           onBack={() => setView({ name: 'library' })}
           onAdded={() => setView({ name: 'library' })}
           onOpenBook={(bookId) => setView({ name: 'reader', bookId })}
@@ -158,6 +160,8 @@ export default function App() {
       ) : (
         <Library
           networkEnabled={settings.network.enabled}
+          night={night}
+          onToggleTheme={toggleAppTheme}
           onOpen={(bookId) => setView({ name: 'reader', bookId })}
           onOpenSources={() => setView({ name: 'sources' })}
           onOpenNetworkSearch={() => setView({ name: 'network-search' })}

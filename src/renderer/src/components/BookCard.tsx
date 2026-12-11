@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
 import type { LibraryEntry } from '../../../core/model'
 import { coverStyle } from '../covers'
 import { useBookCover } from '../hooks/useBookCover'
@@ -43,20 +42,10 @@ export default function BookCard({
     if (rect) onHoverStart(entry, rect)
   }
 
-  // Soft highlight that follows the cursor across the card.
-  const trackGlow = (event: ReactMouseEvent<HTMLElement>): void => {
-    const card = cardRef.current
-    if (!card) return
-    const rect = card.getBoundingClientRect()
-    card.style.setProperty('--card-glow-x', `${event.clientX - rect.left}px`)
-    card.style.setProperty('--card-glow-y', `${event.clientY - rect.top}px`)
-  }
-
   return (
     <article
       ref={cardRef}
       className={`card${selectable ? ' selectable' : ''}${selected ? ' selected' : ''}`}
-      onMouseMove={trackGlow}
       onMouseEnter={hoverStart}
       onMouseLeave={onHoverEnd}
       onFocus={hoverStart}

@@ -166,7 +166,7 @@ const TITLEBAR_HEIGHT = 34
 
 /**
  * Native window-control colours, matched to what is painted right below the
- * strip: the app chrome sky when browsing, the reader palette inside a book.
+ * strip: the calm app chrome when browsing, the reader palette inside a book.
  */
 function titleBarPalette(
   settings: AppSettings,
@@ -174,20 +174,19 @@ function titleBarPalette(
 ): { color: string; symbolColor: string } {
   const theme = resolveTheme(settings, nativeTheme.shouldUseDarkColors)
   if (!reading) {
-    // The night chrome sky starts as a pale blue-white, so the strip does too.
     return theme === 'dark'
-      ? { color: '#e9f2ff', symbolColor: '#1b2c4f' }
-      : { color: '#f6f9ff', symbolColor: '#16233f' }
+      ? { color: '#151616', symbolColor: '#eaeae5' }
+      : { color: '#f4f4f2', symbolColor: '#1e2226' }
   }
   switch (theme) {
     case 'dark':
-      return { color: '#0d1424', symbolColor: '#dfe7ff' }
+      return { color: '#17181a', symbolColor: '#ddddd8' }
     case 'green':
       return { color: '#e8f0e3', symbolColor: '#26332a' }
     case 'sepia':
       return { color: '#f4ecd8', symbolColor: '#4a3b2a' }
     default:
-      return { color: '#eef3fc', symbolColor: '#16233f' }
+      return { color: '#f7f6f2', symbolColor: '#23241f' }
   }
 }
 

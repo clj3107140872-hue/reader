@@ -16,6 +16,7 @@ import CleaningDialog from '../components/CleaningDialog'
 import EncodingDialog from '../components/EncodingDialog'
 import HoverCard from '../components/HoverCard'
 import Modal from '../components/Modal'
+import ThemeToggle from '../components/ThemeToggle'
 import { errorText } from '../errors'
 import { useFileDrop } from '../hooks/useFileDrop'
 
@@ -99,12 +100,16 @@ export default function Library({
   onOpen,
   onOpenSources,
   onOpenNetworkSearch,
-  networkEnabled = true
+  networkEnabled = true,
+  night = false,
+  onToggleTheme
 }: {
   onOpen: (bookId: string) => void
   onOpenSources?: () => void
   onOpenNetworkSearch?: () => void
   networkEnabled?: boolean
+  night?: boolean
+  onToggleTheme?: () => void
 }) {
   const [entries, setEntries] = useState<LibraryEntry[]>([])
   const [toast, setToast] = useState<{ id: number; text: string; action?: ToastAction } | null>(null)
@@ -729,7 +734,7 @@ export default function Library({
                 ? '已全选，可以批量清洗、切章或删除'
                 : '点书封选中，或使用「全选」'
               : entries.length > 0
-                ? `共 ${entries.length} 本书 · 在星空下继续读`
+                ? `共 ${entries.length} 本书`
                 : '书架还是空的，导入一本开始阅读'}
           </p>
         </div>
@@ -781,6 +786,9 @@ export default function Library({
                 </button>
               )}
             </>
+          )}
+          {onToggleTheme && (
+            <ThemeToggle night={night} onToggle={onToggleTheme} />
           )}
         </div>
       </header>

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import type { NetworkSearchGroup, NetworkSearchItem } from '../../../core/booksource/model'
 import type { NetworkSearchDone, NetworkSearchPayload } from '../../../shared/api'
 import SearchHistory from '../components/SearchHistory'
+import ThemeToggle from '../components/ThemeToggle'
 import { coverStyle } from '../covers'
 import { errorText } from '../errors'
 import {
@@ -188,12 +189,16 @@ export default function NetworkSearch({
   networkEnabled,
   onBack,
   onAdded,
-  onOpenBook
+  onOpenBook,
+  night = false,
+  onToggleTheme
 }: {
   networkEnabled: boolean
   onBack: () => void
   onAdded: () => void
   onOpenBook: (bookId: string) => void
+  night?: boolean
+  onToggleTheme?: () => void
 }) {
   const [keyword, setKeyword] = useState('')
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory())
@@ -337,7 +342,9 @@ export default function NetworkSearch({
       <header className="toolbar">
         <button className="ghost" onClick={onBack}>← 书架</button>
         <h1>网络搜索</h1>
-        <div className="toolbar-actions" />
+        <div className="toolbar-actions">
+          {onToggleTheme && <ThemeToggle night={night} onToggle={onToggleTheme} />}
+        </div>
       </header>
 
       <section className="network-hero">

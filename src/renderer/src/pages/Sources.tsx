@@ -6,16 +6,21 @@ import type { SettingsPatch } from '../../../shared/settings'
 import Modal from '../components/Modal'
 import SourceImportDialog from '../components/SourceImportDialog'
 import SourceList from '../components/SourceList'
+import ThemeToggle from '../components/ThemeToggle'
 import { errorText } from '../errors'
 
 export default function Sources({
   settings,
   onSettingsChange,
-  onBack
+  onBack,
+  night = false,
+  onToggleTheme
 }: {
   settings: AppSettings
   onSettingsChange: (patch: SettingsPatch) => void
   onBack: () => void
+  night?: boolean
+  onToggleTheme?: () => void
 }) {
   const [sources, setSources] = useState<SourceListItem[]>([])
   const [importing, setImporting] = useState(false)
@@ -103,6 +108,7 @@ export default function Sources({
               共 {sources.length} 个 · 已启用 {enabledCount} · 优质池 {qualityCount} · 部分支持 {partialCount} · 已停用 {disabledCount}
             </span>
           )}
+          {onToggleTheme && <ThemeToggle night={night} onToggle={onToggleTheme} />}
           <button onClick={() => setImporting(true)}>导入书源</button>
         </div>
       </header>
