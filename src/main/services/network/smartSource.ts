@@ -167,12 +167,17 @@ async function findSampleBook(
   const ranked = [...groups.entries()]
     .filter(([pattern]) => !/search|sort|rank|category|login|user|top|list|bookcase/.test(pattern))
     .sort((a, b) => b[1].count - a[1].count)
-  const candidates = ranked.flatMap(([, group]) => group.urls).slice(0, 6)
+  // A noisy pattern (navigation, category chips) can have more links than the
+  // real book links, so try a couple of URLs from each group rather than
+  // spending every candidate on the top group.
+  const candidates = ranked.flatMap(([, group]) => group.urls.slice(0, 2)).slice(0, 6)
   for (const url of candidates) {
     const page = await fetchOrNull(fetchPage, url)
     if (!page) continue
     const $page = load(page.html)
-    if (chapterAnchors($page, page.url).length >= 3 && clean($page('h1').first().text())) {
+    // Listing pages also carry an h1 and "latest chapter" links from many
+    // books; only a page whose chapters share one book directory qualifies.
+    if (looksLikeBookPage($page, page.url) && clean($page('h1').first().text())) {
       return { page, $: $page }
     }
   }
@@ -391,6 +396,19 @@ function contentSelector($: CheerioAPI): string | null {
   return scored[0]?.selector ?? null
 }
 
+/** Chapter text loaded by JavaScript leaves the content container empty. */
+function looksScriptRendered($: CheerioAPI): boolean {
+  if ($('script').length === 0) return false
+  const hinted = $('div, article, section, td').toArray().some((node) => {
+    const $node = $(node)
+    return CONTENT_HINT_RE.test(`${$node.attr('id') ?? ''} ${$node.attr('class') ?? ''}`)
+  })
+  if (!hinted) return false
+  const $visible = load($('body').html() ?? '')
+  $visible('script, style, noscript').remove()
+  return ($visible.text().match(/[一-鿿]/g) ?? []).length < 400
+}
+
 interface SearchForm {
   action: string
   method: 'GET' | 'POST'
@@ -577,7 +595,14 @@ export async function generateSmartSource(
   if (!chapterPage) throw new Error('打不开第一章，暂时无法生成正文规则')
   const $chapter = load(chapterPage.html)
   const content = contentSelector($chapter)
-  if (!content) throw new Error('没能识别正文区域，暂时无法生成书源')
+  if (!content) {
+    if (looksScriptRendered($chapter)) {
+      throw new Error(
+        '这个网站的章节正文由网页脚本动态加载，智能导入读不到；可以换一个网站，或粘贴现成的书源 JSON'
+      )
+    }
+    throw new Error('没能识别正文区域，暂时无法生成书源')
+  }
 
   // 4) 搜索：在首页/书籍页找搜索框，再用书名验证结果页结构。
   let searchUrl = ''

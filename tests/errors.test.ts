@@ -14,6 +14,17 @@ describe('errorText', () => {
     expect(errorText(new Error('找不到临时目录'))).toBe('操作失败，请稍后重试')
   })
 
+  it('keeps smart-import messages so the dialog explains why a site was rejected', () => {
+    expect(errorText(new Error('没能识别正文区域，暂时无法生成书源'))).toBe(
+      '没能识别正文区域，暂时无法生成书源'
+    )
+    expect(
+      errorText(
+        new Error('这个网站的章节正文由网页脚本动态加载，智能导入读不到；可以换一个网站，或粘贴现成的书源 JSON')
+      )
+    ).toContain('章节正文由网页脚本动态加载')
+  })
+
   it('keeps network and source-import messages added by the final fix wave', () => {
     expect(errorText(new Error('《源A》拒绝访问（403），可能需要登录或更换书源'))).toContain('拒绝访问')
     expect(errorText(new Error('《源A》站点暂时不可用（503），请稍后再试'))).toContain('站点暂时不可用')

@@ -103,6 +103,58 @@ describe('generateSmartSource', () => {
     expect(result.definition.searchUrl).toBe('')
   })
 
+  it('skips a category listing page that shows latest chapters and picks a real book', async () => {
+    const category = `<a href="/book/class.html">全部分类</a>`
+    const books = [1, 2, 3].map((i) => `<a href="/book/${i}">测试之书${i}</a>`).join('')
+    const latest = Array.from({ length: 6 }, (_, i) => {
+      const book = (i % 3) + 1
+      return `<a href="/book/${book}/${100 + i}">第${i + 1}章 最新</a>`
+    }).join('')
+    const fetchPage = mockFetch({
+      '/': `<html><body>${category.repeat(8)}${books}</body></html>`,
+      '/book/class.html': `<html><body><h1>小说分类</h1><div class="latest">${latest}</div></body></html>`,
+      '/book/1': `<html><body><h1>测试之书1</h1>
+        <div class="chapters">
+          <a href="/book/1/1">第1章 开始</a>
+          <a href="/book/1/2">第2章 继续</a>
+          <a href="/book/1/3">第3章 再来</a>
+        </div>
+        <div class="newest">
+          <a href="/book/1/103">第103章 最新</a>
+          <a href="/book/1/102">第102章 次新</a>
+          <a href="/book/1/101">第101章 再次</a>
+        </div>
+      </body></html>`,
+      '/book/1/1': `<html><body>${CONTENT}</body></html>`
+    })
+
+    const result = await generateSmartSource(fetchPage, SITE)
+    expect(result.report.sampleTitle).toBe('测试之书1')
+  })
+
+  it('explains that script-rendered chapter text cannot be imported', async () => {
+    const fetchPage = mockFetch({
+      '/': `<html><body>
+        <a href="/b/1">脚本正文之书</a><a href="/b/2">另一本</a><a href="/b/3">第三本</a>
+      </body></html>`,
+      '/b/1': `<html><body><h1>脚本正文之书</h1>
+        <div class="chapters">
+          <a href="/b/1/1">第1章 一</a>
+          <a href="/b/1/2">第2章 二</a>
+          <a href="/b/1/3">第3章 三</a>
+        </div>
+      </body></html>`,
+      '/b/1/1': `<html><body><h1>第1章 一</h1>
+        <div id="reader" class="read-content"></div>
+        <script>fetch('/api/chapter').then((r) => r.text()).then((t) => {
+          document.getElementById('reader').innerHTML = t
+        })</script>
+      </body></html>`
+    })
+
+    await expect(generateSmartSource(fetchPage, SITE)).rejects.toThrow('章节正文由网页脚本动态加载')
+  })
+
   it('refuses a site whose full TOC is rendered by JavaScript', async () => {
     const fetchPage = mockFetch({
       '/': `<html><body>
