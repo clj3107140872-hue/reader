@@ -206,6 +206,37 @@ describe('SourceReader', () => {
     expect(received).toBe(chapterUrl)
   })
 
+  it('reads chapter text through the browser renderer for browser-rendered sources', async () => {
+    const renderedUrls: string[] = []
+    const renderer = {
+      async render(
+        url: string,
+        options?: { ready?: (page: { url: string; html: string }) => string | null }
+      ) {
+        renderedUrls.push(url)
+        const page = {
+          url,
+          html: `<div id="content"><p>${'脚本加载出来的正文内容。'.repeat(20)}</p></div>`
+        }
+        expect(options?.ready?.(page)).toBeTruthy()
+        return page
+      }
+    }
+    const reader = new SourceReader(new HttpClient(), renderer)
+    const parsed = source(
+      { renderMode: 'browser', ruleContent: { content: '#content@html' } },
+      { url: 'https://example.com' }
+    )
+
+    const content = await reader.content(parsed, {
+      chapterUrl: 'https://example.com/c/1',
+      chapterName: '第一章',
+      bookUrl: 'https://example.com/b/1'
+    })
+    expect(content.text).toBe('脚本加载出来的正文内容。'.repeat(20))
+    expect(renderedUrls).toEqual(['https://example.com/c/1'])
+  })
+
   it('stops when the toc next page repeats', async () => {
     const server = await startFakeServer((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' })

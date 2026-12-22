@@ -9,7 +9,7 @@ import {
   parseTocPage,
   sourceRules
 } from '../../../core/booksource/parse'
-import type { ParsedBookInfo, ParsedSearchItem } from '../../../core/booksource/parse'
+import type { ParsedBookInfo, ParsedSearchItem, SourceRules } from '../../../core/booksource/parse'
 import { applyTemplate, parseUrlOptions } from '../../../core/booksource/rules'
 import type { RuleContext, RuleDocument } from '../../../core/booksource/rules'
 import type { HttpClient, HttpResponse } from './httpClient'
@@ -19,9 +19,31 @@ const MAX_TOC_PAGES = 50
 const MAX_CONTENT_PAGES = 20
 const MAX_CONTENT_CHARS = 2 * 1024 * 1024
 const MAX_CHAPTERS = 20_000
+/** Non-whitespace characters required before a rendered page counts as loaded. */
+const CONTENT_READY_CHARS = 100
+
+export interface RenderedPage {
+  url: string
+  html: string
+}
+
+/** Optional browser-backed page loader for sites whose chapters are scripted. */
+export interface PageRenderer {
+  render(
+    url: string,
+    options?: {
+      ready?: (page: RenderedPage) => string | null
+      signal?: AbortSignal
+      timeoutMs?: number
+    }
+  ): Promise<RenderedPage>
+}
 
 export class SourceReader {
-  constructor(private readonly http: HttpClient) {}
+  constructor(
+    private readonly http: HttpClient,
+    private readonly renderer?: PageRenderer
+  ) {}
 
   private async fetch(
     source: ParsedSource,
@@ -161,6 +183,38 @@ export class SourceReader {
     return { chapters, warnings }
   }
 
+  /**
+   * Loads a chapter through the hidden browser so the site's own scripts can
+   * fill the content container, then hands the rendered DOM to the same rules.
+   */
+  private async renderContent(
+    source: ParsedSource,
+    template: string,
+    context: RuleContext,
+    rules: SourceRules,
+    signal?: AbortSignal
+  ): Promise<{ doc: RuleDocument; warnings: string[] }> {
+    const parsed = parseUrlOptions(template)
+    const warnings = [...parsed.warnings]
+    const templatedUrl = applyTemplate(parsed.url, context, { encode: true })
+    warnings.push(...templatedUrl.warnings)
+    const url = absoluteUrl(templatedUrl.text, source.url)
+    if (!url) throw new NetworkError('书源地址无效', 'blocked')
+    const page = await this.renderer!.render(url, {
+      ready: (sample) => {
+        const parsedPage = parseContentPage(
+          { kind: 'html', html: sample.html, url: sample.url },
+          rules,
+          context
+        )
+        const text = parsedPage.text.replace(/\s+/g, '')
+        return text.length >= CONTENT_READY_CHARS ? text : null
+      },
+      ...(signal ? { signal } : {})
+    })
+    return { doc: { kind: 'html', html: page.html, url: page.url }, warnings }
+  }
+
   async content(
     source: ParsedSource,
     input: { chapterUrl: string; chapterName: string; bookUrl: string },
@@ -173,6 +227,7 @@ export class SourceReader {
       chapterUrl: input.chapterUrl,
       chapterName: input.chapterName
     }
+    const useBrowser = source.definition.renderMode === 'browser' && Boolean(this.renderer)
     let url = input.chapterUrl
     let text = ''
     const warnings: string[] = []
@@ -183,13 +238,9 @@ export class SourceReader {
         break
       }
       seen.add(url)
-      const { doc, warnings: fetchWarnings } = await this.fetch(
-        source,
-        url,
-        context,
-        source.definition.ruleContent,
-        signal
-      )
+      const { doc, warnings: fetchWarnings } = useBrowser
+        ? await this.renderContent(source, url, context, rules, signal)
+        : await this.fetch(source, url, context, source.definition.ruleContent, signal)
       warnings.push(...fetchWarnings)
       const parsed = parseContentPage(doc, rules, context)
       warnings.push(...parsed.warnings)

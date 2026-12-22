@@ -43,6 +43,22 @@ describe('legado source parsing', () => {
     expect(() => parseSourceJson('{bad')).toThrow()
   })
 
+  it('accepts a source without search rules and keeps its render mode', () => {
+    const result = normalizeSourceDefinition(
+      raw({ searchUrl: '', ruleSearch: {}, renderMode: 'browser' })
+    )
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.source.searchUrl).toBe('')
+      expect(result.source.definition.renderMode).toBe('browser')
+    }
+
+    // A source that advertises a search URL still needs search rules.
+    const broken = normalizeSourceDefinition(raw({ ruleSearch: {} }))
+    expect(broken.ok).toBe(false)
+    if (!broken.ok) expect(broken.rejected.reason).toContain('ruleSearch.bookList')
+  })
+
   it('marks JS, XPath and WebView sources partial with issues', () => {
     const js = normalizeSourceDefinition(raw({ ruleContent: { content: '<js>load()</js>' } }))
     expect(js.ok).toBe(true)

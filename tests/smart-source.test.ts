@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateSmartSource } from '../src/main/services/network/smartSource'
 import type { SmartFetch, SmartPage } from '../src/main/services/network/smartSource'
+import { evaluateRule } from '../src/core/booksource/rules'
 
 const SITE = 'https://site.test'
 const CONTENT = `<div id="content">${'第一段正文内容，主角推开门走了进来。'.repeat(40)}</div>`
@@ -153,6 +154,92 @@ describe('generateSmartSource', () => {
     })
 
     await expect(generateSmartSource(fetchPage, SITE)).rejects.toThrow('章节正文由网页脚本动态加载')
+  })
+
+  it('scopes a next-page link by its text so sibling pager links are ignored', async () => {
+    const fetchPage = mockFetch({
+      '/': `<html><body>
+        <a href="/b/1">翻页之书</a><a href="/b/2">另一本</a><a href="/b/3">第三本</a>
+      </body></html>`,
+      '/b/1': `<html><body><h1>翻页之书</h1>
+        <a href="/b/1/toc">全部目录</a>
+        <div class="newest">
+          <a href="/b/1/90">第90章 最新</a>
+          <a href="/b/1/89">第89章 次新</a>
+          <a href="/b/1/88">第88章 再次</a>
+        </div>
+      </body></html>`,
+      '/b/1/toc': `<html><body><h1>翻页之书 目录</h1>
+        <div id="list"><dl>
+          <dd><a href="/b/1/1">第1章 开始</a></dd>
+          <dd><a href="/b/1/2">第2章 继续</a></dd>
+          <dd><a href="/b/1/3">第3章 再来</a></dd>
+          <dd><a href="/b/1/4">第4章 还在</a></dd>
+          <dd><a href="/b/1/5">第5章 结束</a></dd>
+        </dl></div>
+        <div id="pager"><a href="/b/1/toc/2">下一页</a></div>
+      </body></html>`,
+      '/b/1/1': `<html><body>${CONTENT}</body></html>`
+    })
+
+    const result = await generateSmartSource(fetchPage, SITE)
+    expect(result.definition.ruleToc).toMatchObject({
+      nextTocUrl: '#pager a:contains("下一页")@href'
+    })
+    const next = evaluateRule(
+      '#pager a:contains("下一页")@href',
+      {
+        kind: 'html',
+        html: '<div id="pager"><a href="/b/1/toc">上一页</a><a href="/b/1/toc/3">下一页</a></div>',
+        url: `${SITE}/b/1/toc/2`
+      },
+      { baseUrl: SITE }
+    )
+    expect(next.values).toEqual(['/b/1/toc/3'])
+  })
+
+  it('uses the browser renderer when chapter text is filled in by scripts', async () => {
+    const staticChapter = `<html><body><h1>第1章 一</h1>
+      <div id="reader" class="read-content"></div>
+      <script>fetch('/api/chapter').then((r) => r.text()).then((t) => {
+        document.getElementById('reader').innerHTML = t
+      })</script>
+    </body></html>`
+    const renderedChapter = `<html><body><h1>第1章 一</h1>
+      <div id="reader" class="read-content"><p>${'脚本加载的正文内容。'.repeat(50)}</p></div>
+      <script>fetch('/api/chapter')</script>
+    </body></html>`
+    const fetchPage = mockFetch({
+      '/': `<html><body>
+        <a href="/b/1">脚本正文之书</a><a href="/b/2">另一本</a><a href="/b/3">第三本</a>
+      </body></html>`,
+      '/b/1': `<html><body><h1>脚本正文之书</h1>
+        <div class="chapters">
+          <a href="/b/1/1">第1章 一</a>
+          <a href="/b/1/2">第2章 二</a>
+          <a href="/b/1/3">第3章 三</a>
+        </div>
+      </body></html>`,
+      '/b/1/1': staticChapter
+    })
+    const renderedUrls: string[] = []
+    const renderPage = async (
+      url: string,
+      options?: { ready?: (page: SmartPage) => string | null }
+    ): Promise<SmartPage> => {
+      renderedUrls.push(url)
+      const page = { url: `${SITE}/b/1/1`, html: renderedChapter }
+      expect(options?.ready?.(page)).toBeTruthy()
+      return page
+    }
+
+    const result = await generateSmartSource(fetchPage, SITE, { renderPage })
+    expect(renderedUrls).toEqual([`${SITE}/b/1/1`])
+    expect(result.definition.renderMode).toBe('browser')
+    expect(result.definition.ruleContent).toEqual({ content: '#reader@html' })
+    expect(result.definition.searchUrl).toBe('')
+    expect(result.report.searchReady).toBe(false)
+    expect(result.report.warnings.join('')).toContain('内置浏览器')
   })
 
   it('refuses a site whose full TOC is rendered by JavaScript', async () => {

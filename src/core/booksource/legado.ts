@@ -31,14 +31,17 @@ export type NormalizedSourceResult =
 const REQUIRED = [
   ['bookSourceName', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
   ['bookSourceUrl', (value: unknown) => typeof value === 'string' && /^https?:\/\//i.test(value)],
-  ['searchUrl', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
-  ['ruleSearch.bookList', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
-  ['ruleSearch.name', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
-  ['ruleSearch.bookUrl', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
   ['ruleToc.chapterList', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
   ['ruleToc.chapterName', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
   ['ruleToc.chapterUrl', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
   ['ruleContent.content', (value: unknown) => typeof value === 'string' && value.trim() !== '']
+] as const
+
+/** Search rules are required only when the source advertises a search URL. */
+const SEARCH_REQUIRED = [
+  ['ruleSearch.bookList', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
+  ['ruleSearch.name', (value: unknown) => typeof value === 'string' && value.trim() !== ''],
+  ['ruleSearch.bookUrl', (value: unknown) => typeof value === 'string' && value.trim() !== '']
 ] as const
 
 function valueAt(definition: Record<string, unknown>, path: string): unknown {
@@ -112,9 +115,15 @@ export function normalizeSourceDefinition(
   definition: Record<string, unknown>
 ): NormalizedSourceResult {
   const warnings: string[] = []
-  const missing = REQUIRED.filter(([path, valid]) => !valid(valueAt(definition, path))).map(
+  const missing: string[] = REQUIRED.filter(([path, valid]) => !valid(valueAt(definition, path))).map(
     ([path]) => path
   )
+  const rawSearchUrl = valueAt(definition, 'searchUrl')
+  if (typeof rawSearchUrl === 'string' && rawSearchUrl.trim() !== '') {
+    for (const [path, valid] of SEARCH_REQUIRED) {
+      if (!valid(valueAt(definition, path))) missing.push(path)
+    }
+  }
   if (missing.length > 0) {
     return {
       ok: false,
@@ -159,7 +168,7 @@ export function normalizeSourceDefinition(
       name: String(definition.bookSourceName).trim(),
       url,
       group: typeof definition.bookSourceGroup === 'string' ? definition.bookSourceGroup : '',
-      searchUrl: String(definition.searchUrl).trim(),
+      searchUrl: typeof definition.searchUrl === 'string' ? definition.searchUrl.trim() : '',
       header,
       ...(typeof definition.charset === 'string' && definition.charset.trim()
         ? { charset: definition.charset.trim() }

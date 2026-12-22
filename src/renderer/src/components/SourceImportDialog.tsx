@@ -135,7 +135,9 @@ export default function SourceImportDialog({
       {smart && (
         <div className="smart-report">
           <p className="smart-report-title">
-            已为「{smart.siteName}」生成书源
+            {result && result.added + result.updated === 0
+              ? `没能导入「${smart.siteName}」的书源`
+              : `已为「${smart.siteName}」生成书源`}
           </p>
           <p className="smart-report-sub">
             样例书籍：{smart.sampleTitle} · 目录 {smart.chapterCount} 章
@@ -149,6 +151,13 @@ export default function SourceImportDialog({
           {smart.warnings.length > 0 && (
             <ul className="warn">
               {smart.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
+            </ul>
+          )}
+          {result && result.rejected.length > 0 && (
+            <ul className="warn">
+              {result.rejected.map((item, index) => (
+                <li key={index}>{item.name ?? item.url ?? '未命名'}：{item.reason}</li>
+              ))}
             </ul>
           )}
         </div>

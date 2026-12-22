@@ -78,6 +78,7 @@ export class SourceStore {
       avgMs: attempts > 0 ? Math.round(value.search.totalMs / attempts) : 0,
       importedAt: stored.importedAt,
       customOrder: Number.isFinite(Number(definition.customOrder)) ? Number(definition.customOrder) : 0,
+      searchable: typeof definition.searchUrl === 'string' && definition.searchUrl.trim() !== '',
       ...(value.lastError ? { lastError: value.lastError } : {})
     }
   }

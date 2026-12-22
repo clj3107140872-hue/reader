@@ -68,6 +68,33 @@ describe('NetworkSearchService', () => {
     expect(cancelled.searched).toBe(0)
   })
 
+  it('skips search-less smart sources instead of failing the search', async () => {
+    const server = await startFakeServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' })
+      res.end('<div class="book"><a class="name" href="/b/1">斗破苍穹</a></div>')
+    })
+    close = server.close
+    const store = new SourceStore(root)
+    await store.importParsed([{
+      definition: {
+        bookSourceName: '无搜索源', bookSourceUrl: server.url, searchUrl: '', ruleSearch: {},
+        ruleToc: { chapterList: '.c', chapterName: 'a', chapterUrl: 'a@href' },
+        ruleContent: { content: '#c' }
+      },
+      name: '无搜索源', url: server.url, group: '', searchUrl: '', header: {}, customOrder: 0,
+      compat: { level: 'full', issues: [] }
+    }])
+    const storeService = new SourceService(store, new HttpClient(), new LibraryRepository(root))
+    const service = new NetworkSearchService(storeService, store, new SourceReader(new HttpClient()), new LibraryRepository(root))
+
+    await expect(
+      service.search(
+        { requestId: 'no-search', keyword: '斗破', scope: 'all' },
+        { source: () => {}, results: () => {} }
+      )
+    ).rejects.toThrow('没有支持搜索的书源')
+  })
+
   it('skips a source cancelled at source level instead of counting it failed', async () => {
     const server = await startFakeServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' })

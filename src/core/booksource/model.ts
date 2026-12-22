@@ -34,6 +34,8 @@ export interface SourceListItem {
   customOrder: number
   /** 已加入书架、仍指向该来源的网络书数量；由 SourceService 填充。 */
   bookCount?: number
+  /** 是否配置了搜索；智能导入的无搜索书源仍可按书籍地址加书。 */
+  searchable?: boolean
   lastError?: { operation: string; message: string; at: string }
 }
 

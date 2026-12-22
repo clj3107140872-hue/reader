@@ -28,6 +28,7 @@ describe('errorText', () => {
   it('keeps network and source-import messages added by the final fix wave', () => {
     expect(errorText(new Error('《源A》拒绝访问（403），可能需要登录或更换书源'))).toContain('拒绝访问')
     expect(errorText(new Error('《源A》站点暂时不可用（503），请稍后再试'))).toContain('站点暂时不可用')
+    expect(errorText(new Error('页面加载失败'))).toBe('页面加载失败')
     expect(
       errorText(new Error('转为本地书失败，原书快照已保留在 .convert 目录，请稍后重试'))
     ).toContain('.convert')

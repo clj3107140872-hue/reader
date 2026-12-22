@@ -78,6 +78,24 @@ function startFakeSource() {
       )
     } else if (url === '/smart-c/1') {
       res.end(`<div id="content">${'智能正文测试内容。'.repeat(60)}</div>`)
+    } else if (url === '/smart-js-book') {
+      // 正文区由页面脚本延迟填充：静态请求只拿到空容器，必须用内置浏览器渲染。
+      res.end(
+        '<html><body><h1>脚本加载之书</h1><div id="js-list"><dl>' +
+          ['第1章 脚本', '第2章 继续', '第3章 结束']
+            .map((name, index) => `<dd><a href="/smart-js-c/${index + 1}">${name}</a></dd>`)
+            .join('') +
+          '</dl></div></body></html>'
+      )
+    } else if (url.startsWith('/smart-js-c/')) {
+      const chapter = url.slice('/smart-js-c/'.length)
+      res.end(
+        `<html><body><h1>第${chapter}章 脚本</h1>` +
+          '<div id="content" class="read-content"></div>' +
+          '<script>setTimeout(function () { document.getElementById("content").innerHTML = ' +
+          JSON.stringify(`<p>${'脚本渲染正文内容。'.repeat(60)}</p>`) +
+          ' }, 400)</script></body></html>'
+      )
     } else {
       res.end('')
     }
@@ -583,6 +601,48 @@ async function main() {
     await capture(page, 'network-night.png')
     await page.evaluate("document.querySelector('.toolbar button').click()")
     await waitFor(page, "!!document.querySelector('.card')", '从网络搜索返回书架失败')
+
+    // 脚本渲染正文的站点：智能导入应改用内置浏览器渲染章节，并按书籍地址阅读。
+    const jsImport = await page.evaluate(
+      `window.api.importSources({ kind: 'smart', url: ${JSON.stringify(fake.url + '/smart-js-book')} })`
+    )
+    if (jsImport.added + jsImport.updated !== 1) {
+      throw new Error(`脚本正文站点智能导入失败：${JSON.stringify(jsImport)}`)
+    }
+    if (jsImport.smart?.searchReady) {
+      throw new Error(`脚本正文站点不应识别出搜索：${JSON.stringify(jsImport.smart)}`)
+    }
+    if (!jsImport.smart?.warnings?.some((warning) => warning.includes('内置浏览器'))) {
+      throw new Error(`智能导入没有提示会使用内置浏览器：${JSON.stringify(jsImport.smart)}`)
+    }
+    const jsSources = await page.evaluate('window.api.sourceList()')
+    const jsSource = jsSources.find((source) => source.url === jsImport.smart.siteUrl)
+    if (!jsSource) throw new Error(`没有找到智能导入的脚本正文书源：${JSON.stringify(jsSources)}`)
+    const jsAdded = await page.evaluate(
+      `window.api.addNetworkBook(${JSON.stringify({
+        sourceId: jsSource.id,
+        bookUrl: fake.url + '/smart-js-book'
+      })})`
+    )
+    const jsEntry = jsAdded?.entry
+    if (!jsEntry?.id) throw new Error(`脚本正文书加入书架失败：${JSON.stringify(jsAdded)}`)
+    const jsChapter = await page.evaluate(
+      `window.api.readNetworkChapter(${JSON.stringify(jsEntry.id)}, 0)`
+    )
+    if (!String(jsChapter?.text ?? '').includes('脚本渲染正文内容')) {
+      throw new Error(`内置浏览器没有读到脚本渲染的正文：${JSON.stringify(jsChapter)}`)
+    }
+    if (String(jsChapter.text).includes('<p>')) {
+      throw new Error('脚本渲染正文没有转成纯文本')
+    }
+    console.log('PASS 内置浏览器读取脚本渲染正文')
+    const jsSearch = await page.evaluate(
+      "window.api.searchNetwork({ requestId: 'acc-js', keyword: '智能测试书', scope: 'all' })"
+    )
+    if (jsSearch.failed !== 0 || jsSearch.searched !== 1) {
+      throw new Error(`无搜索书源没有被跳过：${JSON.stringify(jsSearch)}`)
+    }
+    console.log('PASS 无搜索书源跳过搜索')
 
     await page.evaluate("window.api.updateSettings({ network: { enabled: false } })")
     await reload(page)

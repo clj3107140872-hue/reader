@@ -84,10 +84,19 @@ export class NetworkSearchService {
 
     try {
       const all = await this.sources.list()
+      // Smart-imported sources for script-rendered sites often have no search
+      // rule; they can open books by URL but must not fail every search run.
+      const available = all.filter((source) => source.searchable !== false)
       const pool = request.scope === 'all'
-        ? all.filter((source) => source.enabled)
-        : selectQualitySources(all)
-      if (pool.length === 0) throw new Error('没有可用的书源，请先导入或启用书源')
+        ? available.filter((source) => source.enabled)
+        : selectQualitySources(available)
+      if (pool.length === 0) {
+        throw new Error(
+          all.some((source) => source.enabled)
+            ? '没有支持搜索的书源，可以在书籍页用「从书籍地址加入书架」'
+            : '没有可用的书源，请先导入或启用书源'
+        )
+      }
       const entries = await this.library.list()
       // spec 7.5：书架里是否已有这本书按 sourceId + bookUrl 判断，同名的
       // 不同书不能互相标记；命中时带上书架 id 供「已在书架」直接打开。

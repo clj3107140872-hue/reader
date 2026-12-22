@@ -33,6 +33,7 @@ import { LibraryService } from './services/library'
 import { Logger } from './services/logger'
 import { MergeService } from './services/merge'
 import { NetworkBookService } from './services/network/bookService'
+import { ElectronBrowserRenderer } from './services/network/browserRenderer'
 import { HttpClient } from './services/network/httpClient'
 import { NetworkSearchService } from './services/network/searchService'
 import { generateSmartSource } from './services/network/smartSource'
@@ -108,7 +109,10 @@ const SMART_SOURCE_HEADERS: Record<string, string> = {
 }
 const sourceStore = new SourceStore(dataDir)
 const sourceService = new SourceService(sourceStore, networkHttp, library)
-const sourceReader = new SourceReader(networkHttp)
+// 部分站点的正文由页面脚本加载（带浏览器校验），只有隐藏的真实浏览器窗口
+// 能跑完站点自己的脚本；普通 HTTP 请求只用于静态页面。
+const browserRenderer = new ElectronBrowserRenderer()
+const sourceReader = new SourceReader(networkHttp, browserRenderer)
 const networkBookService = new NetworkBookService({
   root: dataDir,
   sources: sourceService,
@@ -735,10 +739,16 @@ if (hasSingleInstanceLock) {
     ipcMain.handle('source:import', async (event, request: SourceImportRequest) => {
       if (request.kind === 'smart') {
         assertNetworkEnabled()
-        const generated = await generateSmartSource(async (url) => {
-          const response = await networkHttp.request({ url, headers: SMART_SOURCE_HEADERS })
-          return { url: response.url, html: response.text }
-        }, request.url)
+        const generated = await generateSmartSource(
+          async (url) => {
+            const response = await networkHttp.request({ url, headers: SMART_SOURCE_HEADERS })
+            return { url: response.url, html: response.text }
+          },
+          request.url,
+          {
+            renderPage: (url, options) => browserRenderer.render(url, options)
+          }
+        )
         const result = await sourceService.importJson(JSON.stringify(generated.definition))
         await networkBookService.relinkSources()
         return { ...result, smart: generated.report }
@@ -1024,6 +1034,7 @@ if (hasSingleInstanceLock) {
   app.on('will-quit', () => {
     stopBackdropSampling()
     globalShortcut.unregisterAll()
+    browserRenderer.dispose()
     void sourceStore.flush()
   })
 

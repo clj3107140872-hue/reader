@@ -22,6 +22,18 @@ export interface SmartPage {
 
 export type SmartFetch = (url: string) => Promise<SmartPage>
 
+export interface SmartRenderOptions {
+  /** Content signature; null while the page is not ready yet. */
+  ready?: (page: SmartPage) => string | null
+}
+
+export type SmartRender = (url: string, options?: SmartRenderOptions) => Promise<SmartPage>
+
+export interface SmartSourceOptions {
+  /** Browser-backed loader used when chapter text is filled in by scripts. */
+  renderPage?: SmartRender
+}
+
 export interface SmartSourceReport {
   siteName: string
   siteUrl: string
@@ -245,6 +257,18 @@ function hrefsOf($: CheerioAPI, selector: string, pageUrl: string): string[] | n
   }
 }
 
+/**
+ * A link selector like `#pager a` often matches only the wanted link on the
+ * page we analysed, but the same pager on later pages also has a "上一页"
+ * sibling. Adding :contains(link text) keeps it pointed at the same link.
+ */
+function textScopedSelector(selector: string, text: string): string | null {
+  if (!text) return null
+  const last = selector.trim().split(/\s+/).pop() ?? ''
+  if (!/^[a-z][a-z0-9]*$/i.test(last)) return null
+  return `${selector}:contains(${JSON.stringify(text)})`
+}
+
 /** A single-link rule such as `text.查看全部章节 >>@href`. */
 function singleLinkRule(
   $: CheerioAPI,
@@ -255,7 +279,19 @@ function singleLinkRule(
   for (const selector of selectorCandidates($, anchor.node)) {
     const hrefs = hrefsOf($, selector, pageUrl)
     if (!hrefs || hrefs.length === 0) continue
-    if (hrefs.every((href) => normalizedUrl(href) === wanted)) return `${selector}@href`
+    if (!hrefs.every((href) => normalizedUrl(href) === wanted)) continue
+    const scoped = textScopedSelector(selector, anchor.text)
+    if (scoped) {
+      const scopedHrefs = hrefsOf($, scoped, pageUrl)
+      if (
+        scopedHrefs &&
+        scopedHrefs.length === 1 &&
+        normalizedUrl(scopedHrefs[0]) === wanted
+      ) {
+        return `${scoped}@href`
+      }
+    }
+    return `${selector}@href`
   }
   const text = anchor.text.replace(/@/g, '')
   if (text) {
@@ -409,6 +445,15 @@ function looksScriptRendered($: CheerioAPI): boolean {
   return ($visible.text().match(/[一-鿿]/g) ?? []).length < 400
 }
 
+/** Chapter-content signature on a browser-rendered page; null until it lands. */
+function renderedChapterReady(page: SmartPage): string | null {
+  const $ = load(page.html)
+  const selector = contentSelector($)
+  if (!selector || looksScriptRendered($)) return null
+  const chinese = ($(selector).text().match(/[一-鿿]/g) ?? []).length
+  return chinese >= 300 ? `${selector}:${chinese}` : null
+}
+
 interface SearchForm {
   action: string
   method: 'GET' | 'POST'
@@ -512,7 +557,8 @@ function deriveSearch(
 
 export async function generateSmartSource(
   fetchPage: SmartFetch,
-  inputUrl: string
+  inputUrl: string,
+  options: SmartSourceOptions = {}
 ): Promise<SmartSourceResult> {
   const warnings: string[] = []
   const trimmed = inputUrl.trim()
@@ -589,19 +635,42 @@ export async function generateSmartSource(
     throw new Error('目录结构太特殊，没能自动生成章节规则；可以试试其他页面或粘贴书源 JSON')
   }
 
-  // 3) 正文规则：打开第一章看正文容器。
+  // 3) 正文规则：打开第一章看正文容器。有些站点的正文由脚本动态填入，
+  //    静态 HTML 里只有空容器；这时用内置浏览器把章节页渲染出来再分析。
   const firstChapter = tocChapters[0]
-  const chapterPage = await fetchOrNull(fetchPage, firstChapter.href)
-  if (!chapterPage) throw new Error('打不开第一章，暂时无法生成正文规则')
-  const $chapter = load(chapterPage.html)
-  const content = contentSelector($chapter)
+  const staticChapter = await fetchOrNull(fetchPage, firstChapter.href)
+  let chapterPage: SmartPage | null = staticChapter
+  let $chapter: CheerioAPI | null = staticChapter ? load(staticChapter.html) : null
+  let content = $chapter ? contentSelector($chapter) : null
+  let browserRendered = false
+  if (!content && options.renderPage) {
+    const rendered = await options
+      .renderPage(firstChapter.href, { ready: renderedChapterReady })
+      .catch(() => null)
+    if (rendered) {
+      const $rendered = load(rendered.html)
+      const renderedContent = contentSelector($rendered)
+      if (renderedContent) {
+        chapterPage = rendered
+        $chapter = $rendered
+        content = renderedContent
+        browserRendered = true
+      }
+    }
+  }
+  if (!chapterPage || !$chapter) throw new Error('打不开第一章，暂时无法生成正文规则')
   if (!content) {
     if (looksScriptRendered($chapter)) {
       throw new Error(
-        '这个网站的章节正文由网页脚本动态加载，智能导入读不到；可以换一个网站，或粘贴现成的书源 JSON'
+        options.renderPage
+          ? '这个网站的章节正文由网页脚本动态加载，内置浏览器也没能读到；可以换一个网站，或粘贴现成的书源 JSON'
+          : '这个网站的章节正文由网页脚本动态加载，智能导入读不到；可以换一个网站，或粘贴现成的书源 JSON'
       )
     }
     throw new Error('没能识别正文区域，暂时无法生成书源')
+  }
+  if (browserRendered) {
+    warnings.push('网站正文由网页脚本加载，阅读时会用内置浏览器打开章节页，每章可能多等几秒')
   }
 
   // 4) 搜索：在首页/书籍页找搜索框，再用书名验证结果页结构。
@@ -670,6 +739,7 @@ export async function generateSmartSource(
     bookSourceGroup: '智能导入',
     bookSourceType: 0,
     enabled: true,
+    ...(browserRendered ? { renderMode: 'browser' } : {}),
     searchUrl,
     ruleSearch: searchRule ?? {},
     ruleBookInfo: {
