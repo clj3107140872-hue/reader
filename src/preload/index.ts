@@ -13,6 +13,7 @@ import { INVOKE_CHANNELS } from './channels'
 const api: ReaderApi = {
   ping: () => ipcRenderer.invoke('app:ping'),
   libraryList: () => ipcRenderer.invoke('library:list'),
+  libraryPosition: (id, withTitle) => ipcRenderer.invoke('library:position', id, withTitle),
   bookCover: (id) => ipcRenderer.invoke('book:cover', id),
   removeBook: (id) => ipcRenderer.invoke('library:remove', id),
   chooseAndImport: () => ipcRenderer.invoke('library:choose-import'),

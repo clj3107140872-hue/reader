@@ -496,6 +496,11 @@ function createWindow(
     transparent: kind === 'transparent',
     resizable: kind !== 'transparent',
     hasShadow: kind !== 'transparent',
+    // Windows draws a light DWM frame around resizable frameless windows, which
+    // shows up as a white outline against the dark editor. The disguise windows
+    // resize through the renderer's own edge handles, so dropping WS_THICKFRAME
+    // costs nothing and removes that outline.
+    thickFrame: kind !== 'code',
     backgroundColor:
       kind === 'transparent' ? '#00000000' : kind === 'code' ? '#121314' : palette.color,
     // Keep the native controls but drop the white OS title bar; the renderer
@@ -728,7 +733,10 @@ if (hasSingleInstanceLock) {
         resizeSession = null
       }
     })
-    ipcMain.handle('library:list', () => library.list())
+    ipcMain.handle('library:list', () => reader.listForShelf())
+    ipcMain.handle('library:position', (_event, id: string, withTitle: boolean) =>
+      libraryService.position(id, withTitle === true)
+    )
     // 关闭联网后，需要访问网络的入口在进程内拒绝；缓存阅读和本地导入不受影响。
     const assertNetworkEnabled = (): void => {
       if (!settingsRepo.readSync().network.enabled) {

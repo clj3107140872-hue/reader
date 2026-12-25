@@ -1,110 +1,104 @@
-import { useRef } from 'react'
+import { useEffect, useState } from 'react'
 import type { LibraryEntry } from '../../../core/model'
-import { coverStyle } from '../covers'
 import { useBookCover } from '../hooks/useBookCover'
-import NetworkBookBadge from './NetworkBookBadge'
+import { readingState } from '../shelf'
+import { PaperIcon, PaperLandscape } from './PaperArt'
 
 interface BookCardProps {
   entry: LibraryEntry
+  print: number
+  featured?: boolean
   onOpen: () => void
   onMenu: (entry: LibraryEntry, x: number, y: number) => void
-  onHoverStart: (entry: LibraryEntry, rect: DOMRect) => void
-  onHoverEnd: () => void
-  selectable?: boolean
-  selected?: boolean
-  onToggle?: () => void
-  sourceMissing?: boolean
+  selectable: boolean
+  selected: boolean
+  onToggle: () => void
+  sourceMissing: boolean
   downloadProgress?: { done: number; total: number }
 }
 
-function coverInitial(title: string): string {
-  return title.trim().charAt(0) || '书'
+function BookLocation({ entry, featured }: { entry: LibraryEntry; featured: boolean }) {
+  const state = readingState(entry)
+  const [chapter, setChapter] = useState('')
+  useEffect(() => {
+    setChapter('')
+    if (state !== 'reading') return
+    let current = true
+    void window.api.libraryPosition(entry.id, featured).then((position) => {
+      if (!current || !position) return
+      setChapter(position.title?.trim() || `第 ${position.index + 1} 章`)
+    }).catch(() => {
+      // A missing progress file or catalog should not prevent opening the book.
+    })
+    return () => { current = false }
+  }, [entry.id, entry.lastReadAt, entry.chapterCount, featured, state])
+
+  if (state === 'finished') return <><PaperIcon name="done" size={14} />已读完</>
+  if (state === 'unread') return <>未读</>
+  return (
+    <>
+      {chapter && <><span className="paper-chapter" title={chapter}>{chapter}</span><span>·</span></>}
+      <span>{entry.progressPercent}%</span>
+    </>
+  )
 }
 
 export default function BookCard({
-  entry,
-  onOpen,
-  onMenu,
-  onHoverStart,
-  onHoverEnd,
-  selectable = false,
-  selected = false,
-  onToggle,
-  sourceMissing = false,
-  downloadProgress
+  entry, print, featured = false, onOpen, onMenu, selectable, selected,
+  onToggle, sourceMissing, downloadProgress
 }: BookCardProps) {
-  const cardRef = useRef<HTMLElement>(null)
   const cover = useBookCover(entry.hasCover ? entry.id : null)
-
-  const hoverStart = (): void => {
-    if (selectable) return
-    const rect = cardRef.current?.getBoundingClientRect()
-    if (rect) onHoverStart(entry, rect)
-  }
+  const duplicates = entry.stats.suspectedDuplicateChapters
+  const warning = sourceMissing ? '书源已删除' : duplicates > 0 ? `疑似重复章节 ${duplicates}` : ''
+  const download = downloadProgress && `下载中 ${downloadProgress.done}/${downloadProgress.total}`
 
   return (
     <article
-      ref={cardRef}
-      className={`card${selectable ? ' selectable' : ''}${selected ? ' selected' : ''}`}
-      onMouseEnter={hoverStart}
-      onMouseLeave={onHoverEnd}
-      onFocus={hoverStart}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onHoverEnd()
-      }}
+      className={`card paper-book${featured ? ' paper-feature' : ''}${selected ? ' is-selected' : ''}`}
       onContextMenu={(event) => {
         event.preventDefault()
-        if (selectable) return
-        onMenu(entry, event.clientX, event.clientY)
+        if (!selectable) onMenu(entry, event.clientX, event.clientY)
       }}
     >
-      {selectable && (
-        <span className="card-check" aria-hidden="true">
-          {selected ? '✓' : ''}
-        </span>
-      )}
       <button
-        className="card-open"
+        className="card-open paper-open"
         onClick={selectable ? onToggle : onOpen}
         aria-pressed={selectable ? selected : undefined}
+        title={entry.title}
       >
-        <div className="cover" style={coverStyle(entry.title)}>
-          {cover ? <img src={cover} alt="" /> : coverInitial(entry.title)}
-        </div>
-        <div className="meta">
-          <div className="title" title={selectable ? entry.title : undefined}>
-            {entry.title}
-          </div>
-          <div className="sub">
-            {entry.format === 'network' ? '网络' : entry.format === 'epub' ? 'EPUB' : 'TXT'} ·{' '}
-            {entry.chapterCount} 章
-            {entry.format === 'epub' || entry.format === 'network' ? '' : ` · ${entry.encoding}`}
-          </div>
-          <NetworkBookBadge
-            entry={entry}
-            sourceMissing={sourceMissing}
-            progress={downloadProgress}
-          />
-          <div className="sub">
-            进度 {entry.progressPercent}% · 广告 {entry.stats.adLinesRemoved} 行 · 重复段{' '}
-            {entry.stats.duplicateParagraphsMerged}
-          </div>
-          {entry.stats.suspectedDuplicateChapters > 0 && (
-            <div className="sub warn">疑似重复章节 {entry.stats.suspectedDuplicateChapters}</div>
-          )}
-        </div>
+        {featured && <PaperLandscape />}
+        {(!featured || cover) && (
+          <span className="paper-cover" aria-hidden="true">
+            {cover ? <img src={cover} alt="" /> : (
+              <svg viewBox="0 0 72 100"><use href={`#paper-print-${print}`} /></svg>
+            )}
+          </span>
+        )}
+        {featured && <span className="paper-kicker"><PaperIcon name="mark" size={14} />上次阅读</span>}
+        <span className="paper-title">{entry.title}</span>
+        {entry.author && <span className="paper-author">{entry.author}</span>}
+        <span className="paper-location">
+          <BookLocation entry={entry} featured={featured} />
+        </span>
+        {download && <span className="paper-download">{download}</span>}
+        {featured && <span className="paper-resume">继续阅读 <PaperIcon name="arrow" size={16} /></span>}
+        {selectable && (
+          <span className="paper-check" aria-hidden="true">
+            {selected && <PaperIcon name="check" size={15} />}
+          </span>
+        )}
       </button>
       {!selectable && (
         <button
-          className="card-more"
-          aria-label={`管理《${entry.title}》`}
+          className={`card-more paper-manage${warning ? ' has-warning' : ''}`}
+          aria-label={`管理《${entry.title}》${warning}`}
+          title={warning || '书籍管理'}
           onClick={(event) => {
-            event.stopPropagation()
             const rect = event.currentTarget.getBoundingClientRect()
             onMenu(entry, rect.right, rect.bottom)
           }}
         >
-          ⋯
+          <PaperIcon name={warning ? 'warn' : 'more'} size={18} />
         </button>
       )}
     </article>

@@ -1,4 +1,5 @@
-// CLAUDE.md 伪装离屏验收：Tab、面包屑、行号、配色与两行正文带都要像 VS Code，
+// CLAUDE.md 伪装离屏验收：直接以正文开头（无假 Tab/面包屑）、超长行按 VS Code
+// 规则折行且行号不重复、正文带不遮住行号列、配色与两行正文带都要像 VS Code，
 // 并且重新打开后进度仍停在同一段。README 里的验收约定同 acceptance-progress-restore.cjs。
 // Usage: node scripts/acceptance-markdown-disguise.cjs
 
@@ -15,6 +16,7 @@ const BOOK_ID = 'accept-markdown01'
 const CHAPTER_COUNT = 8
 const PARAGRAPHS_PER_CHAPTER = 30
 const SHOT_PATH = join(tmpdir(), 'reader-markdown-acceptance.png')
+const SHOT_ZOOM_PATH = join(tmpdir(), 'reader-markdown-acceptance-zoom.png')
 
 const SETTINGS = {
   version: 1,
@@ -349,34 +351,37 @@ async function readSavedProgress(dataDir) {
 function disguiseFactsExpression() {
   return `(() => {
     const reader = document.querySelector('.reader')
+    const editor = document.querySelector('.vscode-editor')
     const band = document.querySelector('.vscode-comment-band')
     const scroller = document.querySelector('.vscode-comment-scroll')
     const title = document.querySelector('h2.chapter-title')
     const paragraph = document.querySelector('.reader-paragraph')
     const heading = document.querySelector('.md-row .tok-heading')
     const row = document.querySelector('.md-row')
-    const gutter = Array.from(document.querySelectorAll('.vscode-comment-gutter span'))
-      .map((node) => Number(node.textContent))
     const rows = Array.from(document.querySelectorAll('.vscode-code-row'))
     const numbers = rows.map((node) => Number(node.querySelector('.vscode-line-number')?.textContent))
-    const firstRowNumber = numbers[0]
-    const lastRowNumber = numbers[numbers.length - 1]
-    const tab = document.querySelector('.md-tab')
-    const breadcrumb = document.querySelector('.md-breadcrumb')
+    const editorRect = editor ? editor.getBoundingClientRect() : null
+    const bandRect = band ? band.getBoundingClientRect() : null
     const color = (node) => (node ? getComputedStyle(node).color : null)
     const fontSize = (node) => (node ? getComputedStyle(node).fontSize : null)
     return {
       title: document.title,
       bodyStyle: document.body.dataset.slacking ?? null,
       readerStyle: reader?.dataset.slacking ?? null,
-      tabText: tab?.textContent ?? null,
-      breadcrumb: breadcrumb?.textContent ?? null,
-      bandHeight: band ? Math.round(band.getBoundingClientRect().height) : null,
-      gutter,
+      hasFakeTab: !!document.querySelector('.md-tab, .md-tabbar, .md-breadcrumb'),
+      dragStrip: !!document.querySelector('.code-drag-strip'),
+      bandHeight: bandRect ? Math.round(bandRect.height) : null,
+      bandTop: bandRect && editorRect ? Math.round(bandRect.top - editorRect.top) : null,
+      bandLeft: bandRect && editorRect ? Math.round(bandRect.left - editorRect.left) : null,
+      editorHeight: editorRect ? Math.round(editorRect.height) : null,
+      bandGutter: !!document.querySelector('.vscode-comment-band .vscode-comment-gutter'),
       numbers,
-      firstRowNumber,
-      lastRowNumber,
       rowCount: rows.length,
+      wrappedRows: rows.filter((node) => node.getBoundingClientRect().height > 19.5).length,
+      oneNumberPerRow: rows.every(
+        (node) => node.querySelectorAll('.vscode-line-number').length === 1
+      ),
+      firstRowText: (rows[0]?.querySelector('.vscode-code-text')?.textContent ?? '').slice(0, 40),
       headingColor: color(heading),
       rowColor: color(row),
       chapterColor: color(title),
@@ -468,8 +473,10 @@ async function main() {
       page,
       `(() => {
         const band = document.querySelector('.vscode-comment-band')
-        if (!band || !document.querySelector('.md-tabbar')) return false
+        if (!band) return false
         if (Math.round(band.getBoundingClientRect().height) !== 38) return false
+        if (document.querySelectorAll('.vscode-code-row').length !== 75) return false
+        if (document.querySelector('.md-tab, .md-tabbar, .md-breadcrumb')) return false
         return !!document.querySelector('[data-chapter-section="5"]')
       })()`,
       'CLAUDE.md 伪装没有以两行正文带打开'
@@ -483,44 +490,43 @@ async function main() {
     expectEqual(facts.title, 'CLAUDE.md - Visual Studio Code', '窗口标题')
     expectEqual(facts.bodyStyle, 'markdown', '页面背景伪装')
     expectEqual(facts.readerStyle, 'markdown', '阅读器伪装样式')
-    expectEqual((facts.tabText ?? '').trim(), 'CLAUDE.md×', 'Tab 文案')
-    if (!String(facts.breadcrumb ?? '').includes('CLAUDE.md')) {
-      throw new Error(`面包屑缺少文件名：${facts.breadcrumb}`)
-    }
-    if (!String(facts.breadcrumb ?? '').includes('云台项目工作区')) {
-      throw new Error(`面包屑缺少标题：${facts.breadcrumb}`)
-    }
+    if (facts.hasFakeTab) throw new Error('伪装里不应再有假 Tab/面包屑，正文应直接从顶部开始')
+    if (!facts.dragStrip) throw new Error('缺少顶部拖动条，无边框窗口无法移动')
     expectEqual(facts.headingColor, 'rgb(121, 192, 255)', '标题配色')
     expectEqual(facts.rowColor, 'rgb(187, 190, 191)', '正文（假文件）配色')
     expectEqual(facts.chapterColor, 'rgb(121, 192, 255)', '章节标题配色')
     expectEqual(facts.paragraphColor, 'rgb(187, 190, 191)', '正文配色')
     expectEqual(facts.paragraphFont, '14px', '正文字号')
     expectEqual(facts.paragraphLineHeight, '19px', '正文行高')
-    // Whole-line rows: the band's gutter numbers continue the fake file.
-    if (!(facts.rowCount > 4)) throw new Error(`假文件行数太少：${facts.rowCount}`)
-    expectEqual(facts.gutter.length, 2, '正文带行数')
-    const expectedGutter = Array.from({ length: facts.gutter.length }, (_, index) => {
-      return facts.gutter[0] + index
-    })
-    expectEqual(facts.gutter, expectedGutter, '正文带行号连续')
-    if (facts.firstRowNumber !== 1) throw new Error(`首行行号应为 1，实际 ${facts.firstRowNumber}`)
-    // The rows are the panes above and below the band; their numbers must
-    // continue across the band without gaps.
-    const bandStart = facts.gutter[0]
-    const topCount = facts.numbers.findIndex((number) => number >= bandStart)
-    if (topCount <= 0) throw new Error(`假文件行号排布异常：${JSON.stringify(facts.numbers)}`)
-    const topNumbers = facts.numbers.slice(0, topCount)
-    const bottomNumbers = facts.numbers.slice(topCount)
+    // The whole fake file is one continuous column numbered 1..75; word wrap
+    // gives a long line extra rows without repeating its number.
+    expectEqual(facts.rowCount, 75, '假文件行数')
     expectEqual(
-      topNumbers,
-      Array.from({ length: topCount }, (_, index) => index + 1),
-      '上方假文件行号'
+      facts.numbers,
+      Array.from({ length: 75 }, (_, index) => index + 1),
+      '假文件行号 1..75 连续'
     )
-    expectEqual(
-      bottomNumbers,
-      Array.from({ length: bottomNumbers.length }, (_, index) => bandStart + facts.gutter.length + index),
-      '下方假文件行号'
-    )
+    if (!String(facts.firstRowText).startsWith('# 塔石云项目工作区')) {
+      throw new Error(`假文件第一行不是工作文档标题：${JSON.stringify(facts.firstRowText)}`)
+    }
+    if (!(facts.wrappedRows > 0)) throw new Error('没有一行折行，说明换行没有生效')
+    if (!facts.oneNumberPerRow) throw new Error('存在没有行号或行号重复的行')
+    // The band covers the text column only; the file's own gutter stays
+    // visible, so its numbering reads on across the band without a jump.
+    expectEqual(facts.bandLeft, 72, '正文带左边界（让出行号列）')
+    expectEqual(facts.bandHeight, 38, '正文带行数')
+    if (!(facts.bandTop > 0)) throw new Error(`正文带应从正文行开始，实际 top=${facts.bandTop}`)
+    if (facts.bandTop % 19 !== 0) {
+      throw new Error(`正文带顶边应落在 19px 行网格上，实际 ${facts.bandTop}`)
+    }
+    if (!(facts.bandTop + facts.bandHeight <= facts.editorHeight)) {
+      throw new Error(
+        `正文带超出编辑器：top=${facts.bandTop} height=${facts.bandHeight} editor=${facts.editorHeight}`
+      )
+    }
+    if (facts.bandGutter) {
+      throw new Error('markdown 正文带不应再画自己的行号列，假文件行号列应保持可见')
+    }
 
     const saved = await readSavedProgress(dataDir)
     const top = await page.evaluate(bandTopExpression())
@@ -565,6 +571,16 @@ async function main() {
         writeFileSync(SHOT_PATH, Buffer.from(shot.result.data, 'base64'))
         console.log('截图：', SHOT_PATH)
       }
+      // A 2x crop around the reading band, where wrapping and gutter
+      // continuity are easiest to inspect.
+      const zoom = await page.send('Page.captureScreenshot', {
+        format: 'png',
+        clip: { x: 0, y: 280, width: 520, height: 340, scale: 2 }
+      })
+      if (zoom.result?.data) {
+        writeFileSync(SHOT_ZOOM_PATH, Buffer.from(zoom.result.data, 'base64'))
+        console.log('局部截图：', SHOT_ZOOM_PATH)
+      }
     } catch (error) {
       console.log('截图失败（不影响验收）：', error.message)
     }
@@ -587,7 +603,7 @@ async function main() {
     })
     page.close()
     page = await waitForWindow(
-      "!!document.querySelector('.reader') && !document.querySelector('.md-tabbar')",
+      "!!document.querySelector('.reader') && !document.querySelector('.vscode-editor')",
       'Esc 没有退出伪装'
     )
     console.log('PASS Esc 退出伪装')

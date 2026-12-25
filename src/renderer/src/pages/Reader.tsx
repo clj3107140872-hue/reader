@@ -383,6 +383,7 @@ function EditorRows({ lines, start, highlight, rowClassName }: EditorRowsProps) 
         <div
           className={`vscode-code-row${rowClassName ? ` ${rowClassName}` : ''}`}
           key={index}
+          data-line-number={start + index}
         >
           <span className="vscode-line-number">{start + index}</span>
           <span className="vscode-code-text">
@@ -400,15 +401,6 @@ function EditorRows({ lines, start, highlight, rowClassName }: EditorRowsProps) 
         </div>
       ))}
     </div>
-  )
-}
-
-/** The blue markdown file icon VS Code shows beside CLAUDE.md. */
-function MarkdownFileIcon() {
-  return (
-    <svg className="md-file-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <path d="M2 2h4.6L8 4.7 9.4 2H14v5.2L8 14 2 7.2Z" fill="#519aba" />
-    </svg>
   )
 }
 
@@ -573,6 +565,15 @@ export default function Reader({
   const pagedRef = useRef(paged)
   pagedRef.current = paged
   const layout = codeLayout(editorHeight, commentLines)
+  // The markdown disguise lays the fake file out as one continuous wrapped
+  // column and overlays the reading band on the lines where the book sits.
+  // Snapping its top to the 19px row grid keeps both edges between whole rows,
+  // so the gutter behind the band reads on without a break.
+  const markdownBandHeight = layout.lines * CODE_ROW_HEIGHT
+  const markdownBandTop = Math.max(
+    0,
+    Math.round((editorHeight - markdownBandHeight) / 2 / CODE_ROW_HEIGHT) * CODE_ROW_HEIGHT
+  )
   const scrollRef = useRef<HTMLElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<HTMLDivElement | null>(null)
@@ -677,13 +678,16 @@ export default function Reader({
     return () => window.clearTimeout(timer)
   }, [disguised, style])
 
-  // The editor height decides how many whole code lines surround the reading
-  // band; the band itself stays at the line count the user chose.
+  // The editor height decides how many whole code lines the reading band can
+  // keep around itself.
   useEffect(() => {
     if (!editorMode) return
     const editor = editorRef.current
     if (!editor) return
-    const measure = (): void => setEditorHeight(editor.getBoundingClientRect().height)
+    const measure = (): void => {
+      const rect = editor.getBoundingClientRect()
+      setEditorHeight((prev) => (prev === rect.height ? prev : rect.height))
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(editor)
@@ -1835,7 +1839,7 @@ export default function Reader({
         />
       )}
 
-      {style === 'code' && <div className="code-drag-strip" />}
+      {editorMode && <div className="code-drag-strip" />}
 
       {style === 'transparent' && <div className="transparent-drag-strip" />}
 
@@ -1852,52 +1856,49 @@ export default function Reader({
 
       {editorMode ? (
         <>
-          {style === 'markdown' && (
-            <>
-              {/* VS Code chrome: the active tab is the window's drag region. */}
-              <div className="md-tabbar">
-                <div className="md-tab">
-                  <MarkdownFileIcon />
-                  <span className="md-tab-title">CLAUDE.md</span>
-                  <span className="md-tab-close" aria-hidden="true">
-                    ×
-                  </span>
-                </div>
-              </div>
-              <div className="md-breadcrumb" aria-hidden="true">
-                <MarkdownFileIcon />
-                <span>CLAUDE.md</span>
-                <span className="md-breadcrumb-sep">›</span>
-                <span className="md-breadcrumb-symbol">#</span>
-                <span>云台项目工作区 (CloudDeck)</span>
-                <span className="md-breadcrumb-sep">›</span>
-                <span className="md-breadcrumb-symbol">##</span>
-                <span>目录地图</span>
-              </div>
-            </>
-          )}
           <div
             className={`vscode-editor${style === 'markdown' ? ' md-editor' : ''}`}
             ref={editorRef}
           >
-            <EditorRows
-              lines={fakeLines.slice(0, layout.topRows)}
-              start={1}
-              highlight={rowHighlight}
-              rowClassName={rowClass}
-            />
+            {style === 'markdown' ? (
+              // Word wrap is on in the user's editor, so the fake file is one
+              // continuous wrapped column and the band overlays the lines the
+              // book sits on.
+              <EditorRows
+                lines={fakeLines}
+                start={1}
+                highlight={rowHighlight}
+                rowClassName={rowClass}
+              />
+            ) : (
+              <EditorRows
+                lines={fakeLines.slice(0, layout.topRows)}
+                start={1}
+                highlight={rowHighlight}
+                rowClassName={rowClass}
+              />
+            )}
             <div
-              className="vscode-comment-band"
-              style={{ height: layout.lines * CODE_ROW_HEIGHT }}
+              className={`vscode-comment-band${style === 'markdown' ? ' md-band' : ''}`}
+              style={
+                style === 'markdown'
+                  ? { top: markdownBandTop, height: markdownBandHeight }
+                  : { height: layout.lines * CODE_ROW_HEIGHT }
+              }
             >
-              <div className="vscode-comment-gutter" aria-hidden="true">
-                {Array.from(
-                  { length: layout.lines },
-                  (_, index) => layout.topRows + index + 1
-                ).map((line) => (
-                  <span key={line}>{line}</span>
-                ))}
-              </div>
+              {/* The markdown band covers only the text column, so the fake
+                  file's own gutter keeps numbering the hidden lines above,
+                  through and below it, wrapping gaps included. */}
+              {style !== 'markdown' && (
+                <div className="vscode-comment-gutter" aria-hidden="true">
+                  {Array.from(
+                    { length: layout.lines },
+                    (_, index) => layout.topRows + index + 1
+                  ).map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </div>
+              )}
               <main
                 className="reader-scroll vscode-comment-scroll"
                 ref={scrollRef}
@@ -1930,15 +1931,17 @@ export default function Reader({
                 onPointerCancel={endLineResize}
               />
             </div>
-            <EditorRows
-              lines={fakeLines.slice(
-                layout.topRows + layout.lines,
-                layout.topRows + layout.lines + layout.bottomRows
-              )}
-              start={layout.topRows + layout.lines + 1}
-              highlight={rowHighlight}
-              rowClassName={rowClass}
-            />
+            {style !== 'markdown' && (
+              <EditorRows
+                lines={fakeLines.slice(
+                  layout.topRows + layout.lines,
+                  layout.topRows + layout.lines + layout.bottomRows
+                )}
+                start={layout.topRows + layout.lines + 1}
+                highlight={rowHighlight}
+                rowClassName={rowClass}
+              />
+            )}
           </div>
         </>
       ) : (

@@ -315,6 +315,7 @@ export interface BackdropTone {
 export interface ReaderApi {
   ping(): Promise<string>
   libraryList(): Promise<LibraryEntry[]>
+  libraryPosition(id: string, withTitle: boolean): Promise<{ index: number; title?: string } | null>
   /** Cover image as a data URL, or null when the book has none. */
   bookCover(id: string): Promise<string | null>
   removeBook(id: string): Promise<void>

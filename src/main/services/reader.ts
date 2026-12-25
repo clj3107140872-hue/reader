@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Bookmark, BookProgress } from '../../core/model'
+import type { Bookmark, BookProgress, LibraryEntry } from '../../core/model'
 import { chapterFromLines } from '../../core/reprocess'
 import type { NewBookmark, OpenBookPayload } from '../../shared/api'
 import type { BookRepository } from '../storage/book'
@@ -27,6 +27,13 @@ export class ReaderService {
       run.catch(() => undefined)
     )
     return run
+  }
+
+  async listForShelf(): Promise<LibraryEntry[]> {
+    // Leaving a book schedules one last save before the shelf mounts.
+    // Each lock is the tail of that book's pending writes.
+    await Promise.allSettled(this.locks.values())
+    return this.library.list()
   }
 
   async open(id: string): Promise<OpenBookPayload> {

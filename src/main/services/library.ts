@@ -1,5 +1,6 @@
 import type { BookMeta, LibraryEntry } from '../../core/model'
 import { chapterMatchRateFromIndexes, indexChapters } from '../../core/sameBook'
+import { resolveChapterIndex } from '../../core/position'
 import type { FindMergesResult, MergeCandidate } from '../../shared/api'
 import { assertBookId } from '../bookId'
 import type { BookRepository } from '../storage/book'
@@ -28,6 +29,19 @@ export class LibraryService {
     private readonly library: LibraryRepository,
     private readonly books: BookRepository
   ) {}
+
+  // Cards need only the saved number. Resolve the chapter title for the banner
+  // without opening the book or fetching a network chapter.
+  async position(id: string, withTitle: boolean): Promise<{ index: number; title?: string } | null> {
+    assertBookId(id)
+    const { progress } = await this.books.readProgress(id)
+    if (!progress) return null
+    if (!withTitle) return { index: progress.chapterIndex }
+    const { chapters } = await this.books.readMeta(id)
+    if (!chapters.length) return null
+    const index = resolveChapterIndex(chapters, progress.chapterKey, progress.chapterIndex)
+    return { index, title: chapters[index].title }
+  }
 
   async remove(id: string): Promise<void> {
     assertBookId(id)

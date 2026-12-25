@@ -1,5 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MARKDOWN_FILE, highlightMarkdown } from '../src/renderer/src/reader/markdownDoc'
+
+/** The user's live work document; the disguise is a 1:1 copy of it. */
+const WORK_DOC = 'D:\\Project Files\\TastekCloud\\CLAUDE.md'
 
 describe('highlightMarkdown', () => {
   it('marks headings, list dashes, inline code and bold runs', () => {
@@ -24,10 +28,24 @@ describe('highlightMarkdown', () => {
 })
 
 describe('MARKDOWN_FILE', () => {
-  it('is long enough to fill a maximally tall editor and holds single lines', () => {
-    // The tallest allowed window shows about 110 editor rows plus the band.
-    expect(MARKDOWN_FILE.length).toBeGreaterThanOrEqual(120)
+  it('keeps the latest work-doc structure instead of an older copy', () => {
+    // The previous copy (67 lines) predates the 2026-12-09 section and was
+    // restored by accident; these markers make that revert fail loudly.
+    expect(MARKDOWN_FILE.length).toBe(75)
+    expect(MARKDOWN_FILE[0]).toBe('# 塔石云项目工作区（TastekCloud）')
+    expect(MARKDOWN_FILE).toContain('## 前后端需求子任务拆分（项目补充，2026-11-30）')
+    expect(MARKDOWN_FILE).toContain('## 云效工作项书写（项目补充，2026-12-09）')
+    expect(MARKDOWN_FILE).toContain('## 分支管理（项目补充）')
+    expect(MARKDOWN_FILE[MARKDOWN_FILE.length - 1]).toContain('收尾时再全量核对一次')
     expect(MARKDOWN_FILE.every((line) => !line.includes('\n') && !line.includes('\r'))).toBe(true)
-    expect(MARKDOWN_FILE[0].startsWith('# ')).toBe(true)
+  })
+
+  it('matches the live work document 1:1 when it is available', () => {
+    // LOCAL-ONLY guard: the work doc exists only on this machine. After it
+    // changes, re-copy it into MARKDOWN_FILE; never commit the copy.
+    if (!existsSync(WORK_DOC)) return
+    const live = readFileSync(WORK_DOC, 'utf8').split(/\r?\n/)
+    while (live.length > 0 && live[live.length - 1] === '') live.pop()
+    expect(MARKDOWN_FILE).toEqual(live)
   })
 })

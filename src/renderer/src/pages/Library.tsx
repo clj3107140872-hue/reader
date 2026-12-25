@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DownloadProgress } from '../../../core/booksource/model'
 import type { LibraryEntry } from '../../../core/model'
 import type {
@@ -14,13 +14,15 @@ import BookInfo from '../components/BookInfo'
 import ChapterMarkerDialog from '../components/ChapterMarkerDialog'
 import CleaningDialog from '../components/CleaningDialog'
 import EncodingDialog from '../components/EncodingDialog'
-import HoverCard from '../components/HoverCard'
+import { PaperIcon, PaperPrints, printCount } from '../components/PaperArt'
+import ShelfHeader from '../components/ShelfHeader'
 import Modal from '../components/Modal'
-import ThemeToggle from '../components/ThemeToggle'
+import { filters, shelfPrints, shelfView, sortLabels, type ShelfFilter, type SortMode } from '../shelf'
 import { errorText } from '../errors'
 import { useFileDrop } from '../hooks/useFileDrop'
 
-type SortMode = 'recent' | 'imported' | 'title'
+// Restore the shelf once when navigating back from a book in this window.
+let returnView: { filter: ShelfFilter; query: string; sort: SortMode; scroll: number } | null = null
 
 interface MergeTally {
   merged: number
@@ -76,12 +78,6 @@ interface ToastAction {
   run: () => void
 }
 
-const SORTERS: Record<SortMode, (a: LibraryEntry, b: LibraryEntry) => number> = {
-  recent: (a, b) => (b.lastReadAt ?? b.importedAt).localeCompare(a.lastReadAt ?? a.importedAt),
-  imported: (a, b) => b.importedAt.localeCompare(a.importedAt),
-  title: (a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN')
-}
-
 const STAGE_LABELS: Record<string, string> = {
   reading: '读取中',
   parsing: '解析中',
@@ -91,8 +87,8 @@ const STAGE_LABELS: Record<string, string> = {
 
 function clampMenu(x: number, y: number): { x: number; y: number } {
   return {
-    x: Math.max(8, Math.min(x, window.innerWidth - 168)),
-    y: Math.max(8, Math.min(y, window.innerHeight - 304))
+    x: Math.max(8, Math.min(x, window.innerWidth - 214)),
+    y: Math.max(40, Math.min(y, window.innerHeight - 396))
   }
 }
 
@@ -115,12 +111,15 @@ export default function Library({
   const [toast, setToast] = useState<{ id: number; text: string; action?: ToastAction } | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
-  const [sort, setSort] = useState<SortMode>('recent')
+  const [sort, setSort] = useState<SortMode>(returnView?.sort ?? 'recent')
+  const [query, setQuery] = useState(returnView?.query ?? '')
+  const [shelfFilter, setShelfFilter] = useState<ShelfFilter>(returnView?.filter ?? 'all')
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [menu, setMenu] = useState<{ entry: LibraryEntry; x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [mergeQueue, setMergeQueue] = useState<ImportSuspect[]>([])
-  const [hovered, setHovered] = useState<{ entry: LibraryEntry; rect: DOMRect } | null>(null)
   const [selectionMode, setSelectionMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchConfirm, setBatchConfirm] = useState<BatchKind | null>(null)
@@ -142,34 +141,19 @@ export default function Library({
   const [downloads, setDownloads] = useState<Record<string, DownloadProgress>>({})
   const [downloading, setDownloading] = useState<Set<string>>(new Set())
   const [convertNext, setConvertNext] = useState<Dialog | null>(null)
-  const hoverTimer = useRef<number | null>(null)
   const busyRef = useRef(false)
 
   const notify = (text: string, action?: ToastAction): void =>
     setToast({ id: Date.now(), text, action })
 
-  const clearHoverTimer = (): void => {
-    if (hoverTimer.current !== null) {
-      window.clearTimeout(hoverTimer.current)
-      hoverTimer.current = null
-    }
-  }
-
-  const startHover = (entry: LibraryEntry, rect: DOMRect): void => {
-    clearHoverTimer()
-    hoverTimer.current = window.setTimeout(() => {
-      hoverTimer.current = null
-      setHovered({ entry, rect })
-    }, 350)
-  }
-
-  const endHover = (): void => {
-    clearHoverTimer()
-    setHovered(null)
-  }
+  const { matches, counts, latest } = useMemo(
+    () => shelfView(entries, shelfFilter, query, sort), [entries, shelfFilter, query, sort]
+  )
+  const prints = useMemo(() => shelfPrints(entries, printCount), [entries])
+  const featured = selectionMode ? undefined : latest
+  const grid = featured ? matches.filter((book) => book.id !== featured.id) : matches
 
   const enterSelection = (): void => {
-    endHover()
     setMenu(null)
     setSelectionMode(true)
     setSelected(new Set())
@@ -193,13 +177,26 @@ export default function Library({
     })
   }
 
-  const allSelected = entries.length > 0 && entries.every((entry) => selected.has(entry.id))
-
+  // The grid includes the featured book in selection mode. All counts, dialogs
+  // and destructive operations use the same intersection with the current view.
+  const selectedEntries = grid.filter((book) => selected.has(book.id))
+  const selectedCount = selectedEntries.length
+  const allSelected = grid.length > 0 && selectedCount === grid.length
   const toggleSelectAll = (): void => {
-    setSelected(allSelected ? new Set() : new Set(entries.map((entry) => entry.id)))
+    if (actionBusy || !selectionMode) return
+    setSelected(allSelected ? new Set() : new Set(grid.map((book) => book.id)))
   }
 
-  const selectedEntries = entries.filter((entry) => selected.has(entry.id))
+  const changeFilter = (filter: ShelfFilter): void => {
+    if (filter === shelfFilter) return
+    setShelfFilter(filter)
+    setSelected(new Set())
+  }
+
+  const changeQuery = (value: string): void => {
+    setQuery(value)
+    setSelected(new Set())
+  }
 
   const runBatch = async (kind: BatchKind): Promise<void> => {
     const targets = selectedEntries
@@ -277,7 +274,7 @@ export default function Library({
   }
 
   const findMerges = async (): Promise<void> => {
-    if (selected.size < 2) {
+    if (selectedCount < 2) {
       notify('请至少勾选 2 本书')
       return
     }
@@ -288,7 +285,7 @@ export default function Library({
     setActionBusy(true)
     setFindingMerges(true)
     try {
-      const result: FindMergesResult = await window.api.findMerges([...selected])
+      const result: FindMergesResult = await window.api.findMerges(selectedEntries.map((entry) => entry.id))
       if (result.candidates.length === 0) {
         notify(
           result.warnings.length > 0
@@ -369,10 +366,22 @@ export default function Library({
 
   const refresh = async (): Promise<void> => {
     setEntries(await window.api.libraryList())
+    setLoadError('')
+    setLoaded(true)
+  }
+
+  useLayoutEffect(() => {
+    if (!loaded || !returnView) return
+    window.scrollTo(0, returnView.scroll)
+    returnView = null
+  }, [loaded])
+
+  const loadShelf = (): void => {
+    void refresh().catch((reason) => setLoadError(errorText(reason)))
   }
 
   useEffect(() => {
-    void refresh()
+    loadShelf()
     void window.api
       .getStartupNotice()
       .then((notice) => {
@@ -426,28 +435,6 @@ export default function Library({
     const timer = window.setTimeout(() => setToast(null), toast.action ? 8000 : 5000)
     return () => window.clearTimeout(timer)
   }, [toast])
-
-  useEffect(() => {
-    return () => {
-      if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    const hide = (): void => {
-      if (hoverTimer.current !== null) {
-        window.clearTimeout(hoverTimer.current)
-        hoverTimer.current = null
-      }
-      setHovered(null)
-    }
-    window.addEventListener('scroll', hide, true)
-    window.addEventListener('resize', hide)
-    return () => {
-      window.removeEventListener('scroll', hide, true)
-      window.removeEventListener('resize', hide)
-    }
-  }, [])
 
   useEffect(() => {
     if (!menu) return
@@ -575,6 +562,7 @@ export default function Library({
     setDialog({ kind: 'source', entry })
     setBackups([])
     setBackupConfirm(null)
+    if (entry.format === 'network') return
     try {
       setBackups(await window.api.listBackups(entry.id))
     } catch (reason) {
@@ -717,7 +705,37 @@ export default function Library({
     void refresh().catch((reason) => notify(`书架刷新失败：${errorText(reason)}`))
   }
 
-  const sorted = [...entries].sort(SORTERS[sort])
+  const locked = busy || actionBusy || !!dialog || !!pendingMerge || !!batchConfirm ||
+    mergeCandidates.length > 0 || !!menu
+  const section = query.trim() ? '搜索结果' : shelfFilter !== 'all'
+    ? filters[shelfFilter] + '书籍'
+    : featured ? '其余藏书' : '全部藏书'
+
+  const bookCard = (entry: LibraryEntry, primary = false) => (
+    <BookCard
+      key={entry.id}
+      entry={entry}
+      print={prints.get(entry.id) ?? 0}
+      featured={primary}
+      selectable={selectionMode}
+      selected={selected.has(entry.id)}
+      onToggle={() => toggleSelected(entry.id)}
+      sourceMissing={sourcesLoaded && entry.format === 'network' &&
+        !!entry.sourceId && !sourceIds.has(entry.sourceId)}
+      downloadProgress={downloads[entry.id]}
+      onOpen={() => {
+        if (busyRef.current) return notify('正在导入，请稍候')
+        if (locked || selectionMode) return
+        returnView = { filter: shelfFilter, query, sort, scroll: window.scrollY }
+        onOpen(entry.id)
+      }}
+      onMenu={(target, x, y) => {
+        if (busyRef.current) return notify('正在导入，请稍候')
+        if (locked || selectionMode) return
+        setMenu({ entry: target, ...clampMenu(x, y) })
+      }}
+    />
+  )
   const mergePosition = mergeTotal > 0 ? mergeTotal - mergeCandidates.length + 1 : 0
   const confirmBackup = backupConfirm
     ? backups.find((backup) => backup.name === backupConfirm)
@@ -725,101 +743,58 @@ export default function Library({
 
   return (
     <div className="app library-page">
-      <header className="toolbar">
-        <div className="toolbar-heading">
-          <h1>{selectionMode ? `已选 ${selected.size} 本` : '我的书架'}</h1>
-          <p className="toolbar-sub">
-            {selectionMode
-              ? allSelected
-                ? '已全选，可以批量清洗、切章或删除'
-                : '点书封选中，或使用「全选」'
-              : entries.length > 0
-                ? `共 ${entries.length} 本书`
-                : '书架还是空的，导入一本开始阅读'}
-          </p>
-        </div>
-        <div className="toolbar-actions">
-          {selectionMode ? (
-            <>
-              <button className="ghost" onClick={toggleSelectAll} disabled={actionBusy}>
-                {allSelected ? '取消全选' : '全选'}
-              </button>
-              <button className="ghost" onClick={exitSelection} disabled={actionBusy}>
-                退出选择
-              </button>
-            </>
-          ) : (
-            <>
-              <select
-                className="sort-select"
-                value={sort}
-                onChange={(event) => setSort(event.target.value as SortMode)}
-                aria-label="排序方式"
-              >
-                <option value="recent">最近阅读</option>
-                <option value="imported">导入时间</option>
-                <option value="title">书名</option>
-              </select>
-              <button
-                className="ghost"
-                disabled={busy}
-                onClick={() => setDialog({ kind: 'cleaning', bookId: null, tab: 'rules' })}
-              >
-                清洗规则
-              </button>
-              {onOpenNetworkSearch && (
-                <button className="ghost" disabled={busy} onClick={onOpenNetworkSearch}>
-                  网络搜索
-                </button>
-              )}
-              {onOpenSources && (
-                <button className="ghost" disabled={busy} onClick={onOpenSources}>
-                  书源
-                </button>
-              )}
-              <button onClick={() => void handleImport()} disabled={busy}>
-                {busy ? '导入中…' : '导入书籍'}
-              </button>
-              {entries.length > 0 && (
-                <button className="ghost" onClick={enterSelection}>
-                  选择
-                </button>
-              )}
-            </>
-          )}
-          {onToggleTheme && (
-            <ThemeToggle night={night} onToggle={onToggleTheme} />
-          )}
-        </div>
-      </header>
-
-      {selectionMode && (
-        <div className="batch-bar">
-          <button disabled={selected.size === 0 || actionBusy || busy} onClick={() => void findMerges()}>
-            {findingMerges ? '判断中…' : '判断合并'}
-          </button>
-          <button
-            disabled={selected.size === 0 || actionBusy || busy}
-            onClick={() => setBatchConfirm('reclean')}
-          >
-            重新清洗
-          </button>
-          <button
-            disabled={selected.size === 0 || actionBusy || busy}
-            onClick={() => setBatchConfirm('resplit')}
-          >
-            重新切章
-          </button>
-          <button
-            className="danger"
-            disabled={selected.size === 0 || actionBusy || busy}
-            onClick={() => setBatchConfirm('delete')}
-          >
-            删除
-          </button>
-        </div>
-      )}
-
+      <PaperPrints />
+      <div className="paper-top">
+        <ShelfHeader
+          counts={counts}
+          filter={shelfFilter}
+          onFilter={changeFilter}
+          query={query}
+          onQuery={changeQuery}
+          locked={locked}
+          importing={busy}
+          selecting={selectionMode}
+          onSelect={enterSelection}
+          onExit={exitSelection}
+          onImport={() => void handleImport()}
+          onRules={() => setDialog({ kind: 'cleaning', bookId: null, tab: 'rules' })}
+          networkEnabled={networkEnabled}
+          onNetworkSearch={onOpenNetworkSearch}
+          onSources={onOpenSources}
+          night={night}
+          onToggleTheme={onToggleTheme}
+        />
+        {selectionMode && (
+          <div className="batch-bar">
+            <span role="status">已选 {selectedCount} / {grid.length} 本</span>
+            <button disabled={locked || !grid.length} onClick={toggleSelectAll}>
+              {allSelected ? '取消全选' : '全选当前结果'}
+            </button>
+            <button disabled={selectedCount < 2 || locked} onClick={() => void findMerges()}>
+              {findingMerges ? '判断中…' : '判断合并'}
+            </button>
+            <button
+              disabled={selectedCount === 0 || locked}
+              onClick={() => setBatchConfirm('reclean')}
+            >
+              重新清洗
+            </button>
+            <button
+              disabled={selectedCount === 0 || locked}
+              onClick={() => setBatchConfirm('resplit')}
+            >
+              重新切章
+            </button>
+            <button
+              className="danger"
+              disabled={selectedCount === 0 || locked}
+              onClick={() => setBatchConfirm('delete')}
+            >
+              删除
+            </button>
+          </div>
+        )}
+      </div>
       {progress && <p className="hint">{progress}</p>}
       {batch && (
         <p className="hint">
@@ -847,54 +822,49 @@ export default function Library({
         <div className="drop-overlay">松开鼠标，导入书籍</div>
       )}
 
-      {entries.length === 0 ? (
-        <p className="empty">书架还是空的，点击右上角「导入书籍」开始阅读。</p>
+      {loadError ? (
+        <section className="paper-empty">
+          <p role="alert">书架读取失败，{loadError}</p>
+          <button onClick={loadShelf}>重新加载</button>
+        </section>
+      ) : !loaded ? (
+        <p className="hint">正在打开书架…</p>
+      ) : entries.length === 0 ? (
+        <section className="paper-empty">
+          <PaperIcon name="shelf" size={42} />
+          <h2>书架还是空的</h2>
+          <p>拖入 TXT 或 EPUB 文件，开始阅读。</p>
+          <button onClick={() => void handleImport()} disabled={locked}>导入本地书</button>
+          {onOpenNetworkSearch && networkEnabled && (
+            <button onClick={onOpenNetworkSearch} disabled={locked}>搜索网络书</button>
+          )}
+        </section>
       ) : (
-        <div className="grid">
-          {sorted.map((entry) => (
-            <BookCard
-              key={entry.id}
-              entry={entry}
-              onHoverStart={startHover}
-              onHoverEnd={endHover}
-              selectable={selectionMode}
-              selected={selected.has(entry.id)}
-              onToggle={() => toggleSelected(entry.id)}
-              sourceMissing={
-                sourcesLoaded &&
-                entry.format === 'network' &&
-                Boolean(entry.sourceId) &&
-                !sourceIds.has(entry.sourceId!)
-              }
-              downloadProgress={downloads[entry.id]}
-              onOpen={() => {
-                if (busyRef.current) {
-                  notify('正在导入，请稍候')
-                  return
-                }
-                if (actionBusy) return
-                endHover()
-                onOpen(entry.id)
-              }}
-              onMenu={(target, x, y) => {
-                if (selectionMode) return
-                if (busyRef.current) {
-                  notify('正在导入，请稍候')
-                  return
-                }
-                if (actionBusy) return
-                endHover()
-                setMenu({ entry: target, ...clampMenu(x, y) })
-              }}
-            />
-          ))}
-        </div>
-      )}
-
-      {hovered && (
-        <HoverCard anchor={hovered.rect}>
-          <BookInfo entry={hovered.entry} compact />
-        </HoverCard>
+        <main>
+          {featured && bookCard(featured, true)}
+          <div className="paper-heading">
+            <h2 aria-live="polite">{section}<small>{grid.length} 本</small></h2>
+            <label className="paper-sort">
+              {sortLabels[sort]} <PaperIcon name="down" size={14} />
+              <select disabled={locked} value={sort} aria-label="排序方式"
+                onChange={(event) => setSort(event.target.value as SortMode)}>
+                {(Object.keys(sortLabels) as SortMode[]).map((key) => (
+                  <option key={key} value={key}>{sortLabels[key]}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {grid.length ? (
+            <div className="paper-grid">{grid.map((entry) => bookCard(entry))}</div>
+          ) : !featured ? (
+            <section className="paper-empty">
+              <p>{query.trim() ? '没有找到匹配的书' : '这里暂时没有书'}</p>
+              <button disabled={locked} onClick={() => { changeQuery(''); changeFilter('all') }}>
+                查看全部藏书
+              </button>
+            </section>
+          ) : null}
+        </main>
       )}
 
       {menu && (
@@ -964,14 +934,12 @@ export default function Library({
               </>
             )}
             <button
-              disabled={menu.entry.format === 'network'}
-              title={menu.entry.format === 'network' ? '网络书没有原始文件' : undefined}
               onClick={() => {
                 void openSource(menu.entry)
                 setMenu(null)
               }}
             >
-              查看来源
+              书籍详情
             </button>
             <button
               onClick={() => {
@@ -1129,7 +1097,7 @@ export default function Library({
 
       {dialog?.kind === 'source' && (
         <Modal
-          title="来源信息"
+          title="书籍详情"
           onClose={closeSource}
           footer={
             <button className="modal-button" disabled={backupBusy} onClick={closeSource}>
@@ -1138,8 +1106,8 @@ export default function Library({
           }
         >
           <BookInfo entry={dialog.entry} />
-          <h3 className="backup-heading">可恢复的备份</h3>
-          {backups.length === 0 ? (
+          {dialog.entry.format !== 'network' && <h3 className="backup-heading">可恢复的备份</h3>}
+          {dialog.entry.format === 'network' ? null : backups.length === 0 ? (
             <p className="modal-note">没有可恢复的备份。合并、重新清洗或重新切章后会自动留一份。</p>
           ) : (
             <ul className="backup-list">
@@ -1322,7 +1290,7 @@ export default function Library({
               </button>
               <button
                 className="modal-button danger"
-                disabled={actionBusy || busy}
+                disabled={actionBusy || busy || selectedCount === 0}
                 onClick={() => void runBatch('delete')}
               >
                 删除
@@ -1331,13 +1299,11 @@ export default function Library({
           }
         >
           <p>
-            将删除 {selectedEntries.length} 本书：
-            {selectedEntries
-              .slice(0, 3)
-              .map((entry) => `《${entry.title}》`)
-              .join('、')}
-            {selectedEntries.length > 3 ? ' 等' : ''}。
+            将删除所选的 {selectedCount} 本书
           </p>
+          <ul className="paper-delete-list">
+            {selectedEntries.map((entry) => <li key={entry.id}>{entry.title}</li>)}
+          </ul>
           <p className="modal-note">
             会移除书架记录、软件内的书籍数据和备份；你导入的原始文件不会被删除。
           </p>
@@ -1355,7 +1321,7 @@ export default function Library({
               </button>
               <button
                 className="modal-button"
-                disabled={actionBusy || busy}
+                disabled={actionBusy || busy || selectedCount === 0}
                 onClick={() => void runBatch('reclean')}
               >
                 重新清洗
@@ -1379,7 +1345,7 @@ export default function Library({
               </button>
               <button
                 className="modal-button"
-                disabled={actionBusy || busy}
+                disabled={actionBusy || busy || selectedCount === 0}
                 onClick={() => void runBatch('resplit')}
               >
                 重新切章

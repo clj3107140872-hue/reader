@@ -44,52 +44,6 @@ body[data-slacking='markdown'] { background: #121314; }
 .toolbar button:disabled { opacity: 0.6; cursor: default; }
 .hint { color: #6f736c; font-size: 13px; margin: 8px 0; }
 .empty { color: #838a91; margin-top: 64px; text-align: center; }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
-}
-.card {
-  position: relative;
-  background: #fff;
-  border: 1px solid #e6e6e1;
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(24, 26, 28, 0.04);
-  overflow: hidden;
-}
-.card-open {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 34px 12px 12px;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-.card-open:focus-visible { outline: 2px solid #3b6cf6; outline-offset: -2px; }
-.card:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
-.card-more {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.88);
-  color: #6477a0;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-}
-.card:hover .card-more,
-.card:focus-within .card-more,
-.card-more:focus { opacity: 1; }
-.card-more:hover { background: #eef3fc; }
 .card-menu-backdrop { position: fixed; inset: 0; z-index: 60; }
 .card-menu {
   position: fixed;
@@ -115,34 +69,6 @@ body[data-slacking='markdown'] { background: #121314; }
 }
 .card-menu button:hover { background: #eef3fc; }
 .card-menu button.danger { color: #cf4655; }
-.cover {
-  width: 56px;
-  height: 76px;
-  border-radius: 7px;
-  background: #4b5560;
-  color: #fff;
-  font-size: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-}
-.cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.meta { min-width: 0; }
-.title {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sub { font-size: 12px; color: #838a91; margin-top: 4px; }
 .toast {
   position: fixed;
   top: 24px;
@@ -166,15 +92,6 @@ body[data-slacking='markdown'] { background: #121314; }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 .toolbar-actions { display: flex; align-items: center; gap: 10px; }
-.sort-select {
-  border: 1px solid #c9d7ef;
-  background: #fff;
-  color: #16233f;
-  border-radius: 6px;
-  padding: 7px 10px;
-  font-size: 13px;
-}
-.sub.warn { color: #b0741e; }
 .network-badge {
   display: flex;
   flex-wrap: wrap;
@@ -853,6 +770,9 @@ body[data-slacking='markdown'] { background: #121314; }
   flex-direction: column;
   background: #121314;
   overflow: hidden;
+  /* VS Code sets this on .monaco-editor; without it Chromium squeezes
+     adjacent fullwidth punctuation (`）：` → half-width `）`). */
+  text-spacing-trim: space-all;
 }
 /* Panes hold whole 19px rows; the band in between is the only scrolling part. */
 .vscode-code {
@@ -863,7 +783,9 @@ body[data-slacking='markdown'] { background: #121314; }
   display: flex;
   height: 19px;
   line-height: 19px;
-  font-family: 'Consolas', 'Courier New', monospace;
+  /* VS Code renders CJK through Noto Sans SC (measured from the editor);
+     Electron's generic monospace fallback would pick NSimSun instead. */
+  font-family: 'Consolas', 'Courier New', 'Noto Sans SC', sans-serif;
   font-size: 14px;
   color: #c9d1d9;
   white-space: pre;
@@ -873,7 +795,8 @@ body[data-slacking='markdown'] { background: #121314; }
 .vscode-comment-gutter {
   flex: 0 0 72px;
   width: 72px;
-  padding-right: 31px;
+  /* 26px matches VS Code's line-number→text ink gap at 1.25 DPR (36/34 img px). */
+  padding-right: 26px;
   text-align: right;
   color: #858889;
   font-family: 'Consolas', 'Courier New', monospace;
@@ -930,7 +853,7 @@ body[data-slacking='markdown'] { background: #121314; }
   max-width: none;
   margin: 0;
   padding: 0 8px 0 0;
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-family: 'Consolas', 'Courier New', 'Noto Sans SC', sans-serif;
   font-size: 14px;
   line-height: 19px;
   color: #8b949e;
@@ -970,66 +893,44 @@ body[data-slacking='markdown'] { background: #121314; }
 }
 
 /* CLAUDE.md 伪装：VS Code 里的一个 Markdown 文档，正文藏在中间的行里。
-   Colours were measured from the editor screenshot: tab #2c2d2e, breadcrumb
-   #8c8c8c, headings/inline code #79c0ff, bold #c9d1d9, list markers #ffa657. */
-.md-tabbar {
-  flex: 0 0 auto;
-  display: flex;
+   The fake file starts at the body of the editor (no fake tab/breadcrumb)
+   with VS Code's word wrap on; colours were measured from the editor
+   screenshot: headings/inline code #79c0ff, bold #c9d1d9, list markers
+   #ffa657. */
+.md-editor { position: relative; }
+/* Word wrap: a long logical line continues on extra 19px rows under the text
+   column, and only its first row keeps the line number, as in VS Code. */
+.md-editor .vscode-code-row {
+  height: auto;
+  min-height: 19px;
   align-items: flex-start;
-  height: 29px;
-  padding: 4px 0 0 3px;
-  background: #121314;
-  border-top: 1px solid #2a2b2c;
-  /* The frameless window has no title bar; the tab strip drags it. */
-  -webkit-app-region: drag;
-  user-select: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.md-tab {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 24px;
-  padding: 0 8px 0 9px;
-  background: #2c2d2e;
-  border-radius: 5px 5px 0 0;
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  font-size: 12px;
-  color: #cdcdce;
+.md-editor .vscode-code-text {
+  min-width: 0;
+  overflow: visible;
 }
-.md-tab-title { color: #ededed; }
-.md-tab-close { color: #8f8f90; font-size: 14px; line-height: 1; }
-.md-file-icon { flex: 0 0 auto; display: block; }
-.md-breadcrumb {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 23px;
-  padding-left: 11px;
-  background: #121314;
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  font-size: 12px;
-  color: #8c8c8c;
-  white-space: nowrap;
-  overflow: hidden;
-  user-select: none;
+/* The reading band covers only the text column, so the fake file's own gutter
+   stays visible above, through and below it and its numbering never jumps. */
+.md-band {
+  position: absolute;
+  left: 72px;
+  right: 0;
+  z-index: 2;
 }
-.md-breadcrumb-sep { color: #6e6e6e; }
-/* A hair of blank space between the breadcrumb and the first line, as in the
-   screenshot. Margins are not part of the measured editor height. */
-.md-editor { margin-top: 3px; }
-/* Raw markdown source: plain lines #bbbebf, bold brighter, headings and
-   inline code blue, list dashes orange. */
+/* Raw markdown source (VS Code 2026 Dark): plain lines #bbbebf, bold #c9d1d9
+   bold, headings and inline code blue, heading lines bold, list dashes orange. */
 .md-row { color: #bbbebf; }
-.md-row .tok-heading { color: #79c0ff; }
-.md-row .tok-strong { color: #c9d1d9; font-weight: 600; }
+.md-row .tok-heading { color: #79c0ff; font-weight: bold; }
+.md-row .tok-strong { color: #c9d1d9; font-weight: bold; }
 .md-row .tok-code { color: #79c0ff; }
 .md-row .tok-bullet { color: #ffa657; }
 .reader[data-slacking='markdown'] .reader-page {
   max-width: none;
   margin: 0;
   padding: 0 8px 0 0;
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-family: 'Consolas', 'Courier New', 'Noto Sans SC', sans-serif;
   font-size: 14px;
   line-height: 19px;
   color: #bbbebf;
@@ -1047,7 +948,7 @@ body[data-slacking='markdown'] { background: #121314; }
   padding: 0;
   border: none;
   font-size: 14px;
-  font-weight: 400;
+  font-weight: bold;
   line-height: 19px;
   white-space: pre-wrap;
   color: #79c0ff;
@@ -1182,54 +1083,11 @@ body[data-slacking='markdown'] { background: #121314; }
   pointer-events: none;
 }
 
-.hover-card {
-  position: fixed;
-  z-index: 50;
-  width: 300px;
-  max-height: calc(100vh - 16px);
-  overflow: hidden;
-  padding: 12px 14px;
-  background: #fbfdff;
-  border: 1px solid #d8e3f7;
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
-  pointer-events: none;
-}
-.hover-card .info-list {
-  grid-template-columns: 64px 1fr;
-  font-size: 12px;
-}
-
 .toolbar button.ghost {
   background: transparent;
   color: #3b6cf6;
   border: 1px solid #c9d7ef;
 }
-.card-check {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  pointer-events: none;
-  width: 20px;
-  height: 20px;
-  border: 1px solid #c9d7ef;
-  border-radius: 4px;
-  background: #fff;
-  color: #fff;
-  font-size: 13px;
-  line-height: 18px;
-  text-align: center;
-}
-.card.selected {
-  outline: 2px solid #3b6cf6;
-  outline-offset: -2px;
-}
-.card.selected .card-check {
-  background: #3b6cf6;
-  border-color: #3b6cf6;
-}
-
 .batch-bar {
   display: flex;
   gap: 8px;
@@ -1660,7 +1518,6 @@ body[data-slacking='markdown'] { background: #121314; }
 }
 :root[data-app-theme='night'] .hint,
 :root[data-app-theme='night'] .empty,
-:root[data-app-theme='night'] .sub,
 :root[data-app-theme='night'] .modal-note,
 :root[data-app-theme='night'] .modal .drawer-close,
 :root[data-app-theme='night'] .info-list dt,
@@ -1677,16 +1534,13 @@ body[data-slacking='markdown'] { background: #121314; }
 :root[data-app-theme='night'] .marker-no,
 :root[data-app-theme='night'] .chapter-count { color: var(--ui-muted); }
 
-:root[data-app-theme='night'] .card,
 :root[data-app-theme='night'] .card-menu,
 :root[data-app-theme='night'] .modal,
-:root[data-app-theme='night'] .hover-card,
 :root[data-app-theme='night'] .marker-list,
 :root[data-app-theme='night'] .rule-list li {
   background: var(--ui-surface);
   color: var(--ui-text);
 }
-:root[data-app-theme='night'] .sort-select,
 :root[data-app-theme='night'] .batch-bar button,
 :root[data-app-theme='night'] .rule-form input,
 :root[data-app-theme='night'] .rule-form select,
@@ -1725,11 +1579,6 @@ body[data-slacking='markdown'] { background: #121314; }
   background: rgba(7, 12, 26, 0.9);
 }
 
-:root[data-app-theme='night'] .card-more {
-  background: rgba(16, 26, 49, 0.9);
-  color: var(--ui-muted);
-}
-:root[data-app-theme='night'] .card-more:hover,
 :root[data-app-theme='night'] .card-menu button:hover,
 :root[data-app-theme='night'] .batch-bar button:hover:not(:disabled),
 :root[data-app-theme='night'] .cleaning-chapters button:hover,
@@ -1740,7 +1589,6 @@ body[data-slacking='markdown'] { background: #121314; }
 :root[data-app-theme='night'] .link-button.danger,
 :root[data-app-theme='night'] .batch-bar button.danger { color: #ef7b86; }
 :root[data-app-theme='night'] .batch-bar button.danger { border-color: #6b3342; }
-:root[data-app-theme='night'] .sub.warn { color: #e3b56b; }
 :root[data-app-theme='night'] .cleaning-chapters button.active {
   background: #1d2d55;
   box-shadow: inset 3px 0 0 #6f9bff;
@@ -1777,15 +1625,6 @@ body[data-slacking='markdown'] { background: #121314; }
   background: #3a1f2a;
   border-color: #6b3342;
   color: #f5a3ae;
-}
-:root[data-app-theme='night'] .card-check {
-  background: var(--ui-surface);
-  border-color: #334a7a;
-}
-:root[data-app-theme='night'] .card.selected .card-check {
-  background: #3b6cf6;
-  border-color: #3b6cf6;
-  color: #fff;
 }
 :root[data-app-theme='night'] .rule-form input:focus,
 :root[data-app-theme='night'] .rule-form select:focus,
@@ -2500,7 +2339,6 @@ body[data-slacking='markdown'] { background: #121314; }
 .reader input[type='range'] { accent-color: var(--reader-accent); }
 
 /* 输入框 */
-#root .app .sort-select,
 #root .app .rule-form input,
 #root .app .rule-form select,
 #root .app .marker-toolbar input,
@@ -2513,7 +2351,6 @@ body[data-slacking='markdown'] { background: #121314; }
   border-radius: 9px;
   box-shadow: none;
 }
-#root .app .sort-select:focus,
 #root .app .rule-form input:focus,
 #root .app .rule-form select:focus,
 #root .app .marker-toolbar input:focus,
@@ -2525,38 +2362,6 @@ body[data-slacking='markdown'] { background: #121314; }
   box-shadow: var(--ui-ring);
 }
 
-/* 书架卡片与封面 */
-#root .app .grid { gap: 16px; }
-#root .app .card {
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: 14px;
-  box-shadow: var(--ui-shadow-soft);
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-}
-#root .app .card:hover {
-  transform: translateY(-2px);
-  border-color: var(--ui-card-hover-border);
-  box-shadow: var(--ui-card-hover-shadow);
-}
-#root .app .card-open { padding: 14px 40px 14px 14px; }
-#root .app .card-open:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
-#root .app .cover {
-  position: relative;
-  border-radius: 7px;
-  box-shadow: var(--ui-cover-shadow);
-  text-shadow: 0 1px 3px rgba(10, 12, 14, 0.35);
-}
-#root .app .title { color: var(--ui-text); }
-#root .app .sub { color: var(--ui-muted); }
-#root .app .sub.warn { color: var(--ui-warn); }
-#root .app .card-more {
-  background: transparent;
-  color: var(--ui-muted);
-  border: none;
-  border-radius: 7px;
-}
-#root .app .card-more:hover { background: var(--ui-surface-2); color: var(--ui-text); }
 #root .app .card-menu {
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
@@ -2565,10 +2370,6 @@ body[data-slacking='markdown'] { background: #121314; }
 }
 #root .app .card-menu button { color: var(--ui-soft); }
 #root .app .card-menu button:hover { background: var(--ui-surface-2); }
-#root .app .card-check { background: var(--ui-surface); border-color: var(--ui-border-strong); border-radius: 6px; }
-#root .app .card.selected { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
-#root .app .card.selected .card-check { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-accent-contrast); }
-
 /* 弹窗与浮层 */
 #root .app .modal-backdrop {
   background: rgba(16, 18, 19, 0.4);
@@ -2589,13 +2390,6 @@ body[data-slacking='markdown'] { background: #121314; }
 #root .app .backup-heading,
 #root .app .backup-list li span,
 #root .app .hint { color: var(--ui-muted); }
-#root .app .hover-card {
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: 12px;
-  box-shadow: var(--ui-shadow);
-  color: var(--ui-text);
-}
 #root .app .toast {
   background: #26282a;
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -2874,13 +2668,9 @@ body[data-slacking='markdown'] { background: #121314; }
 #root .app button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  #root .app .card,
-  #root .app .cover,
-  #root .app .title,
   #root .app > .toolbar button,
   #root .app .modal-button,
   #root .app .network-search-submit,
   #root .app .network-add,
   #root .app .search-history-chip { transition: none; }
-  #root .app .card:hover { transform: none; }
 }
